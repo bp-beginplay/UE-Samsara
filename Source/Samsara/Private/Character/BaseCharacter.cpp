@@ -184,6 +184,16 @@ void ABaseCharacter::UpdateCameraOffset(float DeltaTime)
 }
 
 // ======================================================================
+// 하이라이트
+// ======================================================================
+
+void ABaseCharacter::Highlight(bool bEnable, int32 StencilValue)
+{
+	GetMesh()->SetCustomDepthStencilValue(StencilValue);
+	GetMesh()->SetRenderCustomDepth(bEnable);
+}
+
+// ======================================================================
 // 공격
 // ======================================================================
 
@@ -222,6 +232,11 @@ void ABaseCharacter::FaceTarget(const AActor* Target)
 	}
 }
 
+void ABaseCharacter::SetAttackTarget(ABaseCharacter* NewTarget)
+{
+	AttackTarget = NewTarget;
+}
+
 // ======================================================================
 // RPC
 // ======================================================================
@@ -234,7 +249,24 @@ void ABaseCharacter::ClientOnUnpossessed_Implementation()
 
 void ABaseCharacter::ServerSetAttackTarget_Implementation(ABaseCharacter* NewTarget)
 {
+	// 순서 주의: 리슨 서버 호스트에서는 Client RPC가 그 자리에서 바로 실행되고 AttackTarget을 같이 쓴다.
+	// SetAttackTarget을 먼저 하면 ClientSetAttackTarget이 이전 대상이 아니라 새 대상의 하이라이트를 끄게 된다.
+	ClientSetAttackTarget(NewTarget);
 	SetAttackTarget(NewTarget);
+}
+
+void ABaseCharacter::ClientSetAttackTarget_Implementation(ABaseCharacter* NewTarget)
+{
+	if (IsValid(AttackTarget))
+	{
+		AttackTarget->Highlight(false);
+	}
+
+	AttackTarget = NewTarget;
+	if (IsValid(AttackTarget))
+	{
+		AttackTarget->Highlight(true);
+	}
 }
 
 void ABaseCharacter::MulticastPlayAttack_Implementation(ABaseCharacter* Target)

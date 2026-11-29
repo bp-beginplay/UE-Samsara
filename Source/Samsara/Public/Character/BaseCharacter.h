@@ -96,6 +96,13 @@ private:
 	/** 대상 쪽으로 몸을 돌린다. (높이 차이는 무시하고 평면 방향만, 즉시) */
 	void FaceTarget(const AActor* Target);
 
+	// 하이라이트
+	/**
+	 * 이 캐릭터의 하이라이트(Custom Depth 외곽선)를 켜고 끈다. PP_Highlight가 StencilValue를 읽어 색을 칠한다.
+	 * 렌더링 설정은 복제되지 않으므로 부른 머신의 화면에만 보인다.
+	 */
+	void Highlight(bool bEnable, int32 StencilValue = 250);
+
 	// RPC
 	/** 빙의가 풀릴 때 조종하던 클라이언트에서 표시들을 정리한다. */
 	UFUNCTION(Reliable, Client)
@@ -103,6 +110,9 @@ private:
 	/** (서버) 공격할 대상을 정한다. 조종하는 클라이언트에서 호출한다. nullptr이면 대상을 지운다. */
 	UFUNCTION(Reliable, Server)
 	void ServerSetAttackTarget(ABaseCharacter* NewTarget);
+	/** (조종하는 클라이언트) 서버가 정한 공격 대상을 받아 이전 대상의 하이라이트를 끄고 새 대상에 켠다. 그 플레이어 화면에만 보인다. */
+	UFUNCTION(Reliable, Client)
+	void ClientSetAttackTarget(ABaseCharacter* NewTarget);
 	/** (서버에서 호출 → 모든 머신에서 실행) 대상 쪽으로 몸을 돌리고 공격 몽타주를 재생한다. Target이 nullptr이면 방향은 그대로 둔다. */
 	UFUNCTION(Reliable, NetMulticast)
 	void MulticastPlayAttack(ABaseCharacter* Target);
@@ -163,7 +173,7 @@ public:
 	/** 공격할 대상. 없으면 nullptr. */
 	ABaseCharacter* GetAttackTarget() const { return AttackTarget; }
 	/** 공격할 대상을 정한다. nullptr을 넣으면 대상을 지운다. */
-	void SetAttackTarget(ABaseCharacter* NewTarget) { AttackTarget = NewTarget; }
+	void SetAttackTarget(ABaseCharacter* NewTarget);
 
 	// ITeamInterface
 	virtual ETeam GetTeam() const override { return Team; }

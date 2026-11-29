@@ -114,6 +114,7 @@ C++ 코드는 `Source/Samsara`에 있다. 헤더는 `Public`, 구현은 `Private
 | 2026-11-26 (목) | MoveComponent로 이동 지점 설정과 이동, 캐릭터 사이 좁은 틈 차단 |
 | 2026-11-27 (금) | A 키 공격 사거리, 이동 거리 제한, 이동 범위 데칼 머티리얼 |
 | 2026-11-28 (토) | 이동 가능 범위 데칼(MoveRangeComponent), 전체 코드와 이름 정리, README와 기술 노트 새로 작성, 팀 enum(ETeam), 공격 대상 설정과 공격 애니메이션 |
+| 2026-11-30 (월) | 공격 대상 하이라이트 (자기 화면에만 보이는 외곽선) |
 
 ---
 
@@ -233,6 +234,22 @@ C++ 코드는 `Source/Samsara`에 있다. 헤더는 `Public`, 구현은 `Private
 
 ---
 
+### 2026-11-30 (월)
+
+**추가**
+- 공격 대상 하이라이트: 서버가 대상을 정하면 `ClientSetAttackTarget`으로 조종하는 클라이언트에만 알리고, 그 화면에서만 대상 외곽선을 켬 (기술 노트 7장 참고)
+  - `Highlight`: 메시의 Custom Depth와 Stencil 값을 켜고 끔. 렌더링 설정은 복제되지 않아 부른 머신에만 보임
+  - 포스트 프로세스 머티리얼 `PP_Highlight`, TestMap에 Post Process Volume 추가
+  - Custom Depth-Stencil Pass를 `Enabled with Stencil`(`r.CustomDepth=3`)로 변경
+
+**수정**
+- 리슨 서버 호스트에서 이전 대상의 하이라이트가 꺼지지 않던 문제: 호스트는 서버와 같은 `AttackTarget`을 써서, 대상을 먼저 바꾸면 새 대상을 끄고 있었음. `ClientSetAttackTarget`을 `SetAttackTarget`보다 먼저 호출
+
+**정리**
+- 푸시 전 검토: `Highlight` 매개변수 이름(`_bHighlight` → `bEnable`, `_Stencil` → `StencilValue`)과 타입(`float` → `int32`), 대상을 지울 때(nullptr) 크러쉬 방지, 하이라이트 구역과 RPC 구역으로 위치 정리, 설명 주석 추가
+
+---
+
 # 기술 노트
 
 구현하면서 정한 구조와 이유, 실제로 겪은 문제와 해결 방법을 정리한다.
@@ -309,6 +326,7 @@ flowchart TD
 | 실제 이동 | 조종하는 클라이언트 → 서버 | `AddMovementInput`을 넣으면 CharacterMovement가 이동을 서버로 보내고 복제 |
 | 공격 대상 설정 (`ServerSetAttackTarget`) | 조종하는 클라이언트 → 서버 | 대상은 클라이언트가 고르고 서버에 저장 |
 | 공격 (`ServerAttack` → `MulticastPlayAttack`) | 서버 → 모든 머신 | 서버가 저장해 둔 대상을 공격하고, 애니메이션은 모든 플레이어 화면에 재생 |
+| 공격 대상 하이라이트 (`ClientSetAttackTarget` → `Highlight`) | 서버 → 조종하는 클라이언트 | 내가 노리는 대상은 나만 보면 되므로 Client RPC로 소유자에게만 보냄 |
 | 클라이언트 길찾기 | 클라이언트 | `bAllowClientSideNavigation=True` (DefaultEngine.ini). 없으면 클라이언트에 내비메시가 없음 |
 
 복제하는 값: `PvPPlayerController::Arhats`, `BaseCharacter::Team`. (`AttackTarget`은 서버에서만 쓰므로 복제하지 않음)
@@ -590,6 +608,29 @@ S를 누르면 이번 턴에 **실제로 갈 수 있는 범위**를 바닥에 �
 
 `GetUnderCursorHit`는 Visibility 채널로 판정한다. 기본 Pawn 프리셋은 Visibility를 Ignore라서 캐릭터가 걸리지 않으므로, Project Settings → Collision → Preset `Pawn`의 Visibility를 Block으로 바꿨다. (`DefaultEngine.ini`의 `+EditProfiles=(Name="Pawn",...)`)
 
+### 공격 대상 하이라이트 (자기 화면에만)
+
+```
+서버: ServerSetAttackTarget → ClientSetAttackTarget(NewTarget) → SetAttackTarget(NewTarget)
+조종하는 클라이언트: 이전 AttackTarget->Highlight(false) → AttackTarget = NewTarget → Highlight(true)
+```
+
+- **렌더링 설정은 복제되지 않는다.** `SetRenderCustomDepth`, `SetCustomDepthStencilValue`는 부른 머신의 화면에만 적용된다. 그래서 조종하는 클라이언트에서만 부르면 그 플레이어 화면에만 보인다.
+- **Client RPC는 그 액터의 소유자에게만 간다.** `ClientSetAttackTarget`은 공격하는 캐릭터(내가 소유)에서 부르므로 내 클라이언트로 온다. 대상 캐릭터에서 부르면 대상의 소유자(상대) 화면에 켜지니 주의한다.
+- **서버에서 바로 `Highlight`를 부르면 안 된다.** 서버 머신(호스트)의 화면에만 적용되어, 원격 클라이언트가 고른 대상이 호스트 화면에서 켜진다.
+- **포스트 프로세스**: `PP_Highlight`가 `SceneTexture: CustomStencil` 값(기본 250)인 곳에 외곽선을 그린다. 레벨의 Post Process Volume(Infinite Extent)에 넣는다. Stencil 값을 쓰려면 Custom Depth-Stencil Pass가 `Enabled with Stencil`(`r.CustomDepth=3`)이어야 한다. `1`은 깊이만 있고 Stencil이 없다.
+
+**겪은 문제: 호스트에서 이전 대상의 하이라이트가 안 꺼짐**
+
+리슨 서버 호스트는 서버와 내 화면이 같은 컴퓨터라 `AttackTarget` 변수가 하나뿐이다. 또 자기 자신에게 보내는 Client RPC는 네트워크를 거치지 않고 그 자리에서 바로 실행된다.
+
+| 순서 | 원격 클라이언트 | 호스트 |
+|---|---|---|
+| 서버가 `SetAttackTarget(B)` | 서버의 값만 B, 클라이언트는 여전히 A | 하나뿐인 값이 B |
+| `ClientSetAttackTarget`에서 `AttackTarget->Highlight(false)` | A를 끔 ✅ | **B를 끔** ❌ (A는 남음) |
+
+→ 서버에서 `ClientSetAttackTarget`을 `SetAttackTarget`보다 **먼저** 부른다. 더 안전하게 하려면 클라이언트 화면용 대상을 `AttackTarget`과 다른 변수(예: `HighlightedTarget`)에 따로 기억한다.
+
 ---
 
 ## 8. 나이아가라 빔 이펙트 규칙
@@ -614,5 +655,7 @@ S를 누르면 이번 턴에 **실제로 갈 수 있는 범위**를 바닥에 �
 | 서버가 공격을 검증하지 않음 | `ServerSetAttackTarget`, `ServerAttack`이 사거리와 적인지 확인하지 않아 클라이언트가 아무 캐릭터나 공격할 수 있음 | 서버에서 `IsAlly`, 실제 위치 기준 사거리 검사 |
 | 공격 뒤에도 `AttackTarget`이 남음 | 다음 이동이 끝날 때 같은 대상을 다시 공격 | 공격한 뒤 `SetAttackTarget(nullptr)` |
 | 데미지와 체력이 없음 | 공격 애니메이션만 재생됨 | 체력 변수(복제)와 타격 시점(AnimNotify)에서 서버가 데미지 적용 |
+| 공격 대상 하이라이트가 안 꺼지는 경우 | 공격한 뒤, 다른 아라한으로 바꿨을 때 하이라이트가 남음 | 공격 후와 `ClientOnUnpossessed`에서 하이라이트 끄기 |
+| 하이라이트가 호출 순서에 기대고 있음 | `ServerSetAttackTarget`의 두 줄 순서를 바꾸면 호스트에서 다시 깨짐 | 클라이언트 화면용 대상 변수(`HighlightedTarget`)를 따로 두기 |
 | `ServerSetArhats`가 Server RPC | 클라이언트가 직접 불러 아라한 목록을 바꿀 수 있음 | 서버 전용 일반 함수로 바꾸기 |
 | 사거리 원이 디버그 형태로 보임 (`bHiddenInGame = false`) | 보기용 임시 | 원 데칼 머티리얼로 바꾸기 |
