@@ -25,32 +25,38 @@ public:
 private:
 	/** 아라한 조종 키를 입력 액션에 연결한 매핑 컨텍스트. (IMC_Arhat) */
 	UPROPERTY(EditDefaultsOnly, Category = "Mapping")
-	UInputMappingContext* MappingContext;
+	UInputMappingContext* IMC_Arhat;
 	/** 매핑 컨텍스트 우선순위. 같은 키를 쓰는 다른 매핑보다 높으면 이쪽이 먼저 받는다. */
 	UPROPERTY(EditDefaultsOnly, Category = "Mapping")
-	int32 MappingPriority;
+	int32 ArhatPriority;
 
 	/** 마우스 이동 : 카메라 이동 */
 	UPROPERTY(EditDefaultsOnly, Category = "Action")
-	UInputAction* IA_CameraMoveMouse;
+	UInputAction* IA_ArhatWASD;
 	/** S : 목적지 고르기 시작 */
 	UPROPERTY(EditDefaultsOnly, Category = "Action")
-	UInputAction* IA_SelectDestination;
+	UInputAction* IA_ArhatF;
 	/** 좌클릭 : 목적지 확정 */
 	UPROPERTY(EditDefaultsOnly, Category = "Action")
-	UInputAction* IA_ConfirmDestination;
-	/** 스페이스 : 이동 시작 */
-	UPROPERTY(EditDefaultsOnly, Category = "Action")
-	UInputAction* IA_StartMove;
+	UInputAction* IA_ArhatLMB;
 	/** A : 공격 사거리 표시 */
 	UPROPERTY(EditDefaultsOnly, Category = "Action")
-	UInputAction* IA_ShowAttackRange;
+	UInputAction* IA_ArhatQ;
+	UPROPERTY(EditDefaultsOnly, Category = "Action")
+	UInputAction* IA_ArhatE;
+	UPROPERTY(EditDefaultsOnly, Category = "Action")
+	UInputAction* IA_ArhatR;
+	UPROPERTY(EditDefaultsOnly, Category = "Action")
+	UInputAction* IA_ArhatT;
+	/** 스페이스 : 이동 시작 */
+	UPROPERTY(EditDefaultsOnly, Category = "Action")
+	UInputAction* IA_ArhatSB;
 
 	// Get/Set 함수
 public:
-	const UInputAction* GetCameraMoveMouseAction() const { return IA_CameraMoveMouse; }
-	const UInputAction* GetSelectDestinationAction() const { return IA_SelectDestination; }
-	const UInputAction* GetConfirmDestinationAction() const { return IA_ConfirmDestination; }
-	const UInputAction* GetStartMoveAction() const { return IA_StartMove; }
-	const UInputAction* GetShowAttackRangeAction() const { return IA_ShowAttackRange; }
+	const UInputAction* GetIA_ArhatWASD() const { return IA_ArhatWASD; }
+	const UInputAction* GetIA_ArhatF() const { return IA_ArhatF; }
+	const UInputAction* GetIA_ArhatLMB() const { return IA_ArhatLMB; }
+	const UInputAction* GetIA_ArhatSB() const { return IA_ArhatSB; }
+	const UInputAction* GetIA_ArhatQ() const { return IA_ArhatQ; }
 };

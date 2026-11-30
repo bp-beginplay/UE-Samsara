@@ -57,6 +57,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	/** 카메라 오프셋을 갱신한다. */
 	virtual void Tick(float DeltaTime) override;
+
 	/** 빙의할 때(클라이언트) 카메라를 캐릭터 위치로 되돌린다. */
 	virtual void PawnClientRestart() override;
 	/** 빙의가 풀릴 때(서버) 클라이언트에 정리를 요청한다. */
@@ -102,6 +103,8 @@ private:
 	 * 렌더링 설정은 복제되지 않으므로 부른 머신의 화면에만 보인다.
 	 */
 	void Highlight(bool bEnable, int32 StencilValue = 250);
+
+	void EdgeCameraScroll();
 
 	// RPC
 	/** 빙의가 풀릴 때 조종하던 클라이언트에서 표시들을 정리한다. */

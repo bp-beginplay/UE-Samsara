@@ -10,6 +10,7 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "NavAreas/NavArea_Null.h"
 #include "Net/UnrealNetwork.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 
 #include "Actor/GhostActor.h"
 #include "Component/MoveComponent.h"
@@ -80,7 +81,40 @@ void ABaseCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+	EdgeCameraScroll();
 	UpdateCameraOffset(DeltaTime);
+}
+
+void ABaseCharacter::EdgeCameraScroll()
+{
+	if (UWorld* WorldContext = GetWorld())
+	{
+		FVector2D MousePosition = UWidgetLayoutLibrary::GetMousePositionOnViewport(WorldContext);
+		const FVector2D ViewportSize = UWidgetLayoutLibrary::GetViewportSize(WorldContext);
+		MousePosition = MousePosition * UWidgetLayoutLibrary::GetViewportScale(WorldContext);
+		MousePosition.X = MousePosition.X / ViewportSize.X;
+		MousePosition.Y = MousePosition.Y / ViewportSize.Y;
+
+		FVector CameraTargetOffsetVector = FVector::ZeroVector;
+		if (MousePosition.X > 0.98f && MousePosition.X < 1.1f)
+		{
+			CameraTargetOffsetVector.Y = 1;
+		}
+		else if (MousePosition.X < 0.02f && MousePosition.X > -0.1f)
+		{
+			CameraTargetOffsetVector.Y = -1;
+		}
+
+		if (MousePosition.Y > 0.98f && MousePosition.Y < 1.1f)
+		{
+			CameraTargetOffsetVector.X = -1;
+		}
+		else if (MousePosition.Y < 0.02f && MousePosition.Y > -0.1f)
+		{
+			CameraTargetOffsetVector.X = 1;
+		}
+		CameraTargetOffset += CameraTargetOffsetVector * CameraSpeed;
+	}
 }
 
 void ABaseCharacter::PawnClientRestart()
@@ -111,11 +145,11 @@ void ABaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	InputData->AddMapping(GetController());
 	if (UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent))
 	{
-		InputBinding::BindTriggered(Input, InputData->GetCameraMoveMouseAction(), this, &ABaseCharacter::OnCameraMove);
-		InputBinding::BindStarted(Input, InputData->GetSelectDestinationAction(), this, &ABaseCharacter::OnSelectDestination);
-		InputBinding::BindCompleted(Input, InputData->GetConfirmDestinationAction(), this, &ABaseCharacter::OnConfirmDestination);
-		InputBinding::BindStarted(Input, InputData->GetStartMoveAction(), this, &ABaseCharacter::OnStartMove);
-		InputBinding::BindStarted(Input, InputData->GetShowAttackRangeAction(), this, &ABaseCharacter::OnShowAttackRange);
+		InputBinding::BindTriggered(Input, InputData->GetIA_ArhatWASD(), this, &ABaseCharacter::OnCameraMove);
+		InputBinding::BindStarted(Input, InputData->GetIA_ArhatF(), this, &ABaseCharacter::OnSelectDestination);
+		InputBinding::BindCompleted(Input, InputData->GetIA_ArhatLMB(), this, &ABaseCharacter::OnConfirmDestination);
+		InputBinding::BindStarted(Input, InputData->GetIA_ArhatSB(), this, &ABaseCharacter::OnStartMove);
+		InputBinding::BindStarted(Input, InputData->GetIA_ArhatQ(), this, &ABaseCharacter::OnShowAttackRange);
 	}
 }
 

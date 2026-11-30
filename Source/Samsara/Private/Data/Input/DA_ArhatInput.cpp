@@ -18,7 +18,7 @@ void UDA_ArhatInput::AddMapping(const AController* Controller) const
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
 	{
-		Subsystem->AddMappingContext(MappingContext, MappingPriority);
+		Subsystem->AddMappingContext(IMC_Arhat, ArhatPriority);
 	}
 }
 
@@ -32,6 +32,6 @@ void UDA_ArhatInput::RemoveMapping(const AController* Controller) const
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
 	{
-		Subsystem->RemoveMappingContext(MappingContext);
+		Subsystem->RemoveMappingContext(IMC_Arhat);
 	}
 }
