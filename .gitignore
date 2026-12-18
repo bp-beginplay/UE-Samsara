@@ -1,0 +1,17 @@
+# 언리얼이 자동으로 다시 만드는 폴더 (올리지 않음)
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# IDE 파일
+.vs/
+.idea/
+*.sln
+*.suo
+*.VC.db
+*.opensdf
+*.sdf
+*.slnx
