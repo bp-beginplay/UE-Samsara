@@ -59,6 +59,11 @@ void ASamsaraLoadingGameMode::StartPreload()
 			{
 				if (!Def.Mesh.IsNull())          Assets.Add(Def.Mesh.ToSoftObjectPath());
 				if (!Def.IdleAnimation.IsNull()) Assets.Add(Def.IdleAnimation.ToSoftObjectPath());
+				if (!Def.Icon.IsNull())          Assets.Add(Def.Icon.ToSoftObjectPath());
+			}
+			for (const FSamsaraWeaponDef& Def : Config->Weapons)
+			{
+				if (!Def.Icon.IsNull()) Assets.Add(Def.Icon.ToSoftObjectPath());
 			}
 		}
 	}

@@ -16,6 +16,7 @@ class UWrapBox;
 class USamsaraButton;
 class USamsaraGameInstance;
 class USamsaraDeckConfig;
+class UTexture2D;
 
 DECLARE_MULTICAST_DELEGATE(FSamsaraDeckEditClosed);
 
@@ -36,7 +37,7 @@ private:
 
 	/** 제목 + 정사각형 버튼 6열 묶음을 목록에 추가 */
 	void AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads, const TArray<FText>& Labels,
-		void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons);
+		const TArray<TSoftObjectPtr<UTexture2D>>& Icons, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons);
 
 	/** 현재 덱 상태에 맞춰 덱 목록, 칸, 시너지, 리스트 강조를 다시 그린다 */
 	void Refresh();

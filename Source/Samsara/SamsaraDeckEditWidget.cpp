@@ -6,6 +6,8 @@
 #include "Components/Border.h"
 #include "Components/ButtonSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "Components/ScaleBox.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -197,11 +199,13 @@ void USamsaraDeckEditWidget::BuildLayout()
 		{
 			const TArray<int32>& Members = TraitMembers[Key];
 			TArray<FText> Labels;
+			TArray<TSoftObjectPtr<UTexture2D>> Icons;
 			for (int32 Index : Members)
 			{
 				Labels.Add(Config->Characters[Index].DisplayName);
+				Icons.Add(Config->Characters[Index].Icon);
 			}
-			AddSquareGroup(CharacterList, Config->Characters[Members[0]].Trait, Members, Labels,
+			AddSquareGroup(CharacterList, Config->Characters[Members[0]].Trait, Members, Labels, Icons,
 				&USamsaraDeckEditWidget::HandleCharacterClicked, CharacterButtons);
 		}
 
@@ -212,17 +216,19 @@ void USamsaraDeckEditWidget::BuildLayout()
 			const ESamsaraWeaponType Type = static_cast<ESamsaraWeaponType>(TypeEnum->GetValueByIndex(TypeIndex));
 			TArray<int32> Members;
 			TArray<FText> Labels;
+			TArray<TSoftObjectPtr<UTexture2D>> Icons;
 			for (int32 Index = 0; Index < Config->Weapons.Num(); ++Index)
 			{
 				if (Config->Weapons[Index].Type == Type)
 				{
 					Members.Add(Index);
 					Labels.Add(Config->Weapons[Index].DisplayName);
+					Icons.Add(Config->Weapons[Index].Icon);
 				}
 			}
 			if (!Members.IsEmpty())
 			{
-				AddSquareGroup(WeaponList, USamsaraDeckConfig::GetWeaponTypeName(Type), Members, Labels,
+				AddSquareGroup(WeaponList, USamsaraDeckConfig::GetWeaponTypeName(Type), Members, Labels, Icons,
 					&USamsaraDeckEditWidget::HandleWeaponClicked, WeaponButtons);
 			}
 		}
@@ -230,7 +236,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 }
 
 void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads,
-	const TArray<FText>& Labels, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons)
+	const TArray<FText>& Labels, const TArray<TSoftObjectPtr<UTexture2D>>& Icons, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons)
 {
 	constexpr int32 Columns = 6;
 	constexpr float ButtonSize = 64.f;
@@ -264,11 +270,34 @@ void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title
 		USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Labels[Order], 12, &Label, USamsaraButton::StaticClass()));
 		Button->Payload = Payloads[Order];
 		Button->OnClickedWithPayload.BindUObject(this, Handler);
-		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
+		Button->SetToolTipText(Labels[Order]);
+		if (UTexture2D* Texture = Icons.IsValidIndex(Order) ? Icons[Order].LoadSynchronous() : nullptr)
 		{
-			LabelSlot->SetPadding(FMargin(2.f));
+			// 이미지가 있으면 글자 대신 이미지를 버튼 가득 채운다. 테두리 3px로 선택 강조가 보인다.
+			UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+			Picture->SetBrushFromTexture(Texture);
+			Button->SetContent(Picture);
+
+			// 기본 버튼 스타일의 좌우 여백(12px)을 없애 이미지가 정사각형을 유지하게 한다
+			FButtonStyle Style = Button->GetStyle();
+			Style.SetNormalPadding(FMargin(0.f));
+			Style.SetPressedPadding(FMargin(0.f));
+			Button->SetStyle(Style);
+			if (UButtonSlot* PictureSlot = Cast<UButtonSlot>(Picture->Slot))
+			{
+				PictureSlot->SetPadding(FMargin(3.f));
+				PictureSlot->SetHorizontalAlignment(HAlign_Fill);
+				PictureSlot->SetVerticalAlignment(VAlign_Fill);
+			}
 		}
-		Label->SetAutoWrapText(true);
+		else
+		{
+			if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
+			{
+				LabelSlot->SetPadding(FMargin(2.f));
+			}
+			Label->SetAutoWrapText(true);
+		}
 
 		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
 		Square->SetWidthOverride(ButtonSize);
@@ -491,7 +520,9 @@ void USamsaraDeckEditWidget::RefreshLists()
 		}
 		const FSamsaraWeaponDef& Weapon = Config->Weapons[Button->Payload];
 		Button->SetHighlighted(Selected && !Selected->WeaponId.IsNone() && Weapon.Id == Selected->WeaponId);
-		Button->SetIsEnabled(!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon));
+		const bool bCanEquip = !SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon);
+		Button->SetIsEnabled(bCanEquip);
+		Button->SetRenderOpacity(bCanEquip ? 1.f : 0.35f);
 	}
 }
 

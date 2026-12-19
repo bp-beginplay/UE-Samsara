@@ -10,6 +10,7 @@
 
 class USkeletalMesh;
 class UAnimationAsset;
+class UTexture2D;
 
 /** 무기 종류 (기획서) */
 UENUM(BlueprintType)
@@ -48,6 +49,10 @@ struct FSamsaraCharacterDef
 	/** 이 캐릭터가 장착할 수 있는 무기 종류 (캐릭터마다 하나) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	ESamsaraWeaponType WeaponType = ESamsaraWeaponType::Blade;
+
+	/** 캐릭터 리스트 버튼에 쓰는 이미지 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	TSoftObjectPtr<UTexture2D> Icon;
 };
 
 /** 장착 가능한 무기 1종 */
@@ -64,6 +69,10 @@ struct FSamsaraWeaponDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	ESamsaraWeaponType Type = ESamsaraWeaponType::Blade;
+
+	/** 장비 리스트 버튼에 쓰는 이미지 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	TSoftObjectPtr<UTexture2D> Icon;
 };
 
 /** 시너지 단계 (롤토체스처럼 동, 은, 금) */
