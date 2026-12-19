@@ -736,6 +736,10 @@ void USamsaraDeckEditWidget::RefreshLists()
 		const FName Id = Config->Characters.IsValidIndex(Button->Payload) ? Config->Characters[Button->Payload].Id : NAME_None;
 		const bool bInDeck = Deck->Slots.ContainsByPredicate([Id](const FSamsaraDeckSlot& S) { return S.CharacterId == Id; });
 		Button->SetHighlighted(bInDeck);
+		// 이미 덱에 들어간 캐릭터는 다시 고를 수 없게 비활성
+		const bool bCanPick = !bInDeck || Config->bAllowDuplicateCharacters;
+		Button->SetIsEnabled(bCanPick);
+		Button->SetRenderOpacity(bCanPick ? 1.f : 0.35f);
 	}
 
 	// 선택한 칸에 장착된 무기 강조, 그 캐릭터가 장착할 수 없는 종류는 비활성
