@@ -181,7 +181,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 
 	if (const USamsaraDeckConfig* Config = GetConfig())
 	{
-		// 같은 특성(시너지)끼리 묶는다. 묶음 순서는 캐릭터 목록에 처음 나온 순서.
+		// 캐릭터: 같은 특성(시너지)끼리 묶는다. 묶음 순서는 캐릭터 목록에 처음 나온 순서.
 		TArray<FString> TraitOrder;
 		TMap<FString, TArray<int32>> TraitMembers;
 		for (int32 Index = 0; Index < Config->Characters.Num(); ++Index)
@@ -193,84 +193,99 @@ void USamsaraDeckEditWidget::BuildLayout()
 			}
 			TraitMembers.FindOrAdd(Key).Add(Index);
 		}
-
-		constexpr int32 Columns = 6;
-		constexpr float ButtonSize = 64.f;
-
 		for (const FString& Key : TraitOrder)
 		{
 			const TArray<int32>& Members = TraitMembers[Key];
-
-			// 묶음 제목: 특성 이름 (캐릭터 수)
-			UTextBlock* GroupHeader = SamsaraUI::MakeText(WidgetTree,
-				FText::Format(LOCTEXT("TraitGroup", "{0}  ({1})"), Config->Characters[Members[0]].Trait, Members.Num()),
-				14, true, FLinearColor(1.f, 0.85f, 0.5f));
-			GroupHeader->SetJustification(ETextJustify::Left);
-			if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(CharacterList->AddChild(GroupHeader)))
+			TArray<FText> Labels;
+			for (int32 Index : Members)
 			{
-				HeaderSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 4.f));
+				Labels.Add(Config->Characters[Index].DisplayName);
 			}
-
-			// 정사각형 캐릭터 버튼을 가로 6열로
-			// 고정 크기 정사각형 6열을 패널 폭에 맞춰 통째로 확대/축소한다
-			UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>();
-			Grid->SetSlotPadding(FMargin(3.f));
-			UScaleBox* FitWidth = WidgetTree->ConstructWidget<UScaleBox>();
-			FitWidth->SetStretch(EStretch::ScaleToFitX);
-			FitWidth->SetStretchDirection(EStretchDirection::Both);
-			FitWidth->SetContent(Grid);
-			if (UScrollBoxSlot* GridSlot = Cast<UScrollBoxSlot>(CharacterList->AddChild(FitWidth)))
-			{
-				GridSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
-				GridSlot->SetHorizontalAlignment(HAlign_Fill);
-			}
-
-			for (int32 Order = 0; Order < Members.Num(); ++Order)
-			{
-				const int32 Index = Members[Order];
-				const FSamsaraCharacterDef& Def = Config->Characters[Index];
-
-				UTextBlock* Label = nullptr;
-				USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Def.DisplayName, 12, &Label, USamsaraButton::StaticClass()));
-				Button->Payload = Index;
-				Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleCharacterClicked);
-				if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
-				{
-					LabelSlot->SetPadding(FMargin(2.f));
-				}
-				Label->SetAutoWrapText(true);
-
-				USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
-				Square->SetWidthOverride(ButtonSize);
-				Square->SetHeightOverride(ButtonSize);
-				Square->SetContent(Button);
-
-				Grid->AddChildToUniformGrid(Square, Order / Columns, Order % Columns);
-				CharacterButtons.Add(Button);
-			}
-
-			// 캐릭터가 6명보다 적어도 칸 크기가 같도록 빈 칸으로 첫 줄을 채운다
-			for (int32 Column = Members.Num(); Column < Columns; ++Column)
-			{
-				USizeBox* Spacer = WidgetTree->ConstructWidget<USizeBox>();
-				Spacer->SetWidthOverride(ButtonSize);
-				Spacer->SetHeightOverride(ButtonSize);
-				Grid->AddChildToUniformGrid(Spacer, 0, Column);
-			}
+			AddSquareGroup(CharacterList, Config->Characters[Members[0]].Trait, Members, Labels,
+				&USamsaraDeckEditWidget::HandleCharacterClicked, CharacterButtons);
 		}
 
-		for (int32 Index = 0; Index < Config->Weapons.Num(); ++Index)
+		// 장비: 무기 종류별로 묶는다 (도검, 원거리, 둔기, 신기, 방어구 순)
+		const UEnum* TypeEnum = StaticEnum<ESamsaraWeaponType>();
+		for (int32 TypeIndex = 0; TypeIndex < TypeEnum->NumEnums() - 1; ++TypeIndex)
 		{
-			USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Config->Weapons[Index].DisplayName, 16, nullptr, USamsaraButton::StaticClass()));
-			Button->Payload = Index;
-			Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleWeaponClicked);
-			if (UScrollBoxSlot* EntrySlot = Cast<UScrollBoxSlot>(WeaponList->AddChild(Button)))
+			const ESamsaraWeaponType Type = static_cast<ESamsaraWeaponType>(TypeEnum->GetValueByIndex(TypeIndex));
+			TArray<int32> Members;
+			TArray<FText> Labels;
+			for (int32 Index = 0; Index < Config->Weapons.Num(); ++Index)
 			{
-				EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
-				EntrySlot->SetHorizontalAlignment(HAlign_Fill);
+				if (Config->Weapons[Index].Type == Type)
+				{
+					Members.Add(Index);
+					Labels.Add(Config->Weapons[Index].DisplayName);
+				}
 			}
-			WeaponButtons.Add(Button);
+			if (!Members.IsEmpty())
+			{
+				AddSquareGroup(WeaponList, USamsaraDeckConfig::GetWeaponTypeName(Type), Members, Labels,
+					&USamsaraDeckEditWidget::HandleWeaponClicked, WeaponButtons);
+			}
 		}
+	}
+}
+
+void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads,
+	const TArray<FText>& Labels, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons)
+{
+	constexpr int32 Columns = 6;
+	constexpr float ButtonSize = 64.f;
+
+	// 묶음 제목: 이름 (개수)
+	UTextBlock* GroupHeader = SamsaraUI::MakeText(WidgetTree,
+		FText::Format(LOCTEXT("SquareGroup", "{0}  ({1})"), Title, Payloads.Num()),
+		14, true, FLinearColor(1.f, 0.85f, 0.5f));
+	GroupHeader->SetJustification(ETextJustify::Left);
+	if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(List->AddChild(GroupHeader)))
+	{
+		HeaderSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 4.f));
+	}
+
+	// 고정 크기 정사각형 6열을 패널 폭에 맞춰 통째로 확대/축소한다
+	UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+	Grid->SetSlotPadding(FMargin(3.f));
+	UScaleBox* FitWidth = WidgetTree->ConstructWidget<UScaleBox>();
+	FitWidth->SetStretch(EStretch::ScaleToFitX);
+	FitWidth->SetStretchDirection(EStretchDirection::Both);
+	FitWidth->SetContent(Grid);
+	if (UScrollBoxSlot* GridSlot = Cast<UScrollBoxSlot>(List->AddChild(FitWidth)))
+	{
+		GridSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+		GridSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
+
+	for (int32 Order = 0; Order < Payloads.Num(); ++Order)
+	{
+		UTextBlock* Label = nullptr;
+		USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Labels[Order], 12, &Label, USamsaraButton::StaticClass()));
+		Button->Payload = Payloads[Order];
+		Button->OnClickedWithPayload.BindUObject(this, Handler);
+		if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
+		{
+			LabelSlot->SetPadding(FMargin(2.f));
+		}
+		Label->SetAutoWrapText(true);
+
+		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+		Square->SetWidthOverride(ButtonSize);
+		Square->SetHeightOverride(ButtonSize);
+		Square->SetContent(Button);
+
+		Grid->AddChildToUniformGrid(Square, Order / Columns, Order % Columns);
+		OutButtons.Add(Button);
+	}
+
+	// 6개보다 적어도 칸 크기가 같도록 빈 칸으로 첫 줄을 채운다
+	for (int32 Column = Payloads.Num(); Column < Columns; ++Column)
+	{
+		USizeBox* Spacer = WidgetTree->ConstructWidget<USizeBox>();
+		Spacer->SetWidthOverride(ButtonSize);
+		Spacer->SetHeightOverride(ButtonSize);
+		Grid->AddChildToUniformGrid(Spacer, 0, Column);
 	}
 }
 
@@ -465,12 +480,18 @@ void USamsaraDeckEditWidget::RefreshLists()
 		Button->SetHighlighted(bInDeck);
 	}
 
-	// 선택한 칸에 장착된 무기 강조
-	const FName SelectedWeapon = Deck->Slots.IsValidIndex(SelectedSlot) ? Deck->Slots[SelectedSlot].WeaponId : NAME_None;
+	// 선택한 칸에 장착된 무기 강조, 그 캐릭터가 장착할 수 없는 종류는 비활성
+	const FSamsaraDeckSlot* Selected = Deck->Slots.IsValidIndex(SelectedSlot) ? &Deck->Slots[SelectedSlot] : nullptr;
+	const FSamsaraCharacterDef* SelectedCharacter = Selected ? Config->FindCharacter(Selected->CharacterId) : nullptr;
 	for (USamsaraButton* Button : WeaponButtons)
 	{
-		const FName Id = Config->Weapons.IsValidIndex(Button->Payload) ? Config->Weapons[Button->Payload].Id : NAME_None;
-		Button->SetHighlighted(!SelectedWeapon.IsNone() && Id == SelectedWeapon);
+		if (!Config->Weapons.IsValidIndex(Button->Payload))
+		{
+			continue;
+		}
+		const FSamsaraWeaponDef& Weapon = Config->Weapons[Button->Payload];
+		Button->SetHighlighted(Selected && !Selected->WeaponId.IsNone() && Weapon.Id == Selected->WeaponId);
+		Button->SetIsEnabled(!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon));
 	}
 }
 
@@ -564,7 +585,15 @@ void USamsaraDeckEditWidget::HandleWeaponClicked(int32 WeaponIndex)
 		return;
 	}
 
-	GI->SetSlotWeapon(GI->GetSelectedDeckIndex(), SelectedSlot, Config->Weapons[WeaponIndex].Id);
+	const FSamsaraCharacterDef* Character = Config->FindCharacter(Deck->Slots[SelectedSlot].CharacterId);
+	const FSamsaraWeaponDef& Weapon = Config->Weapons[WeaponIndex];
+	if (Character && !USamsaraDeckConfig::CanEquip(*Character, Weapon))
+	{
+		ShowHint(FText::Format(LOCTEXT("CannotEquip", "{0}은(는) {1}을(를) 장착할 수 없습니다."), Character->DisplayName, USamsaraDeckConfig::GetWeaponTypeName(Weapon.Type)));
+		return;
+	}
+
+	GI->SetSlotWeapon(GI->GetSelectedDeckIndex(), SelectedSlot, Weapon.Id);
 	ShowHint(LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."));
 	Refresh();
 }

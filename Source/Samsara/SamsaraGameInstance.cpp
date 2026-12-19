@@ -125,9 +125,17 @@ void USamsaraGameInstance::SetSlotCharacter(int32 DeckIndex, int32 SlotIndex, FN
 		}
 	}
 
-	if (Slot->CharacterId != CharacterId)
+	Slot->CharacterId = CharacterId;
+
+	// 새 캐릭터가 장착할 수 없는 무기는 벗긴다
+	if (Config)
 	{
-		Slot->CharacterId = CharacterId;
+		const FSamsaraCharacterDef* Character = Config->FindCharacter(CharacterId);
+		const FSamsaraWeaponDef* Weapon = Config->FindWeapon(Slot->WeaponId);
+		if (Weapon && (!Character || !USamsaraDeckConfig::CanEquip(*Character, *Weapon)))
+		{
+			Slot->WeaponId = NAME_None;
+		}
 	}
 	NotifyChanged();
 }
@@ -135,7 +143,10 @@ void USamsaraGameInstance::SetSlotCharacter(int32 DeckIndex, int32 SlotIndex, FN
 void USamsaraGameInstance::SetSlotWeapon(int32 DeckIndex, int32 SlotIndex, FName WeaponId)
 {
 	FSamsaraDeckSlot* Slot = GetSlot(DeckIndex, SlotIndex);
-	if (Slot && !Slot->IsEmpty())
+	const USamsaraDeckConfig* Config = GetDeckConfig();
+	const FSamsaraCharacterDef* Character = (Config && Slot) ? Config->FindCharacter(Slot->CharacterId) : nullptr;
+	const FSamsaraWeaponDef* Weapon = Config ? Config->FindWeapon(WeaponId) : nullptr;
+	if (Slot && Character && Weapon && USamsaraDeckConfig::CanEquip(*Character, *Weapon))
 	{
 		Slot->WeaponId = WeaponId;
 		NotifyChanged();

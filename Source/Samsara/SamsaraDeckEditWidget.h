@@ -1,4 +1,4 @@
-// Samsara - 덱 편성 UI
+﻿// Samsara - 덱 편성 UI
 // 기획서 배치: 좌측 덱 버튼·덱 추가 / 가운데 편성 캐릭터와 장착 무기 / 가운데 상단 시너지(금·은·동)
 //              우측 상단 캐릭터 리스트 / 우측 하단 장비 리스트
 
@@ -33,6 +33,10 @@ protected:
 private:
 	void BuildLayout();
 	UScrollBox* AddPanel(class UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors);
+
+	/** 제목 + 정사각형 버튼 6열 묶음을 목록에 추가 */
+	void AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads, const TArray<FText>& Labels,
+		void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons);
 
 	/** 현재 덱 상태에 맞춰 덱 목록, 칸, 시너지, 리스트 강조를 다시 그린다 */
 	void Refresh();

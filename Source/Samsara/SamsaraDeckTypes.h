@@ -1,4 +1,4 @@
-// Samsara - 덱 편성 데이터
+﻿// Samsara - 덱 편성 데이터
 // 캐릭터/무기/시너지 기준은 기획 확정 전까지 DA_DeckConfig(에디터에서 수정 가능)에 임시 값으로 둔다.
 
 #pragma once
@@ -10,6 +10,17 @@
 
 class USkeletalMesh;
 class UAnimationAsset;
+
+/** 무기 종류 (기획서) */
+UENUM(BlueprintType)
+enum class ESamsaraWeaponType : uint8
+{
+	Blade     UMETA(DisplayName = "도검"),     // 창, 칼 같은 날붙이 무기
+	Ranged    UMETA(DisplayName = "원거리"),   // 총, 화살, 수류탄 같은 투사체 무기
+	Blunt     UMETA(DisplayName = "둔기"),     // 망치, 봉, 철퇴, 장갑 같이 무게를 실어 공격하는 무기
+	Mystic    UMETA(DisplayName = "신기"),     // 오브, 지팡이 같은 마법 무기
+	Armor     UMETA(DisplayName = "방어구"),   // 방패 같이 공격을 막는 무기
+};
 
 /** 편성 가능한 캐릭터 1종 */
 USTRUCT(BlueprintType)
@@ -33,6 +44,10 @@ struct FSamsaraCharacterDef
 	/** 로비에서 재생할 대기 애니메이션 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UAnimationAsset> IdleAnimation;
+
+	/** 이 캐릭터가 장착할 수 있는 무기 종류 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	TArray<ESamsaraWeaponType> AllowedWeaponTypes;
 };
 
 /** 장착 가능한 무기 1종 */
@@ -46,6 +61,9 @@ struct FSamsaraWeaponDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	ESamsaraWeaponType Type = ESamsaraWeaponType::Blade;
 };
 
 /** 시너지 단계 (롤토체스처럼 동, 은, 금) */
@@ -88,6 +106,10 @@ public:
 	const FSamsaraCharacterDef* FindCharacter(FName Id) const;
 	const FSamsaraWeaponDef* FindWeapon(FName Id) const;
 	ESamsaraSynergyTier GetTier(int32 Count) const;
+
+	/** 캐릭터가 그 무기를 장착할 수 있는지 */
+	static bool CanEquip(const FSamsaraCharacterDef& Character, const FSamsaraWeaponDef& Weapon);
+	static FText GetWeaponTypeName(ESamsaraWeaponType Type);
 };
 
 /** 덱의 한 칸: 캐릭터 + 장착 무기 */
