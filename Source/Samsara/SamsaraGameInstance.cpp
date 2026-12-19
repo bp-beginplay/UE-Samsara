@@ -174,4 +174,14 @@ void USamsaraGameInstance::ClearSlot(int32 DeckIndex, int32 SlotIndex)
 	}
 }
 
+void USamsaraGameInstance::ClearSlotWeapon(int32 DeckIndex, int32 SlotIndex)
+{
+	FSamsaraDeckSlot* Slot = GetSlot(DeckIndex, SlotIndex);
+	if (Slot && !Slot->WeaponId.IsNone())
+	{
+		Slot->WeaponId = NAME_None;
+		NotifyChanged();
+	}
+}
+
 #undef LOCTEXT_NAMESPACE

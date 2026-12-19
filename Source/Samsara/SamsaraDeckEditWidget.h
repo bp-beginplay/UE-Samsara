@@ -51,6 +51,9 @@ private:
 	void HandleAddDeck(int32 Unused);
 	void HandleSlotClicked(int32 SlotIndex);
 	void HandleSlotClear(int32 SlotIndex);
+	void HandleWeaponClear(int32 SlotIndex);
+	/** 우측 상단에 겹쳐 놓는 작은 빼기 버튼 */
+	class USamsaraButton* MakeRemoveButton(int32 SlotIndex, void (USamsaraDeckEditWidget::*Handler)(int32));
 	void HandleCharacterClicked(int32 CharacterIndex);
 	void HandleWeaponClicked(int32 WeaponIndex);
 	void HandleClose(int32 Unused);

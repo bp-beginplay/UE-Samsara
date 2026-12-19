@@ -46,6 +46,8 @@ public:
 	void SetSlotCharacter(int32 DeckIndex, int32 SlotIndex, FName CharacterId);
 	void SetSlotWeapon(int32 DeckIndex, int32 SlotIndex, FName WeaponId);
 	void ClearSlot(int32 DeckIndex, int32 SlotIndex);
+	/** 칸의 캐릭터는 두고 장착 무기만 뺀다 */
+	void ClearSlotWeapon(int32 DeckIndex, int32 SlotIndex);
 
 	/** 로딩화면에서 미리 불러온 에셋을 계속 메모리에 붙잡아 둔다 */
 	TSharedPtr<struct FStreamableHandle> PreloadedAssets;
