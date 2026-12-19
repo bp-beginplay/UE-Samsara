@@ -1,0 +1,67 @@
+// Samsara - 덱 편성 UI
+// 기획서 배치: 좌측 덱 버튼·덱 추가 / 가운데 편성 캐릭터와 장착 무기 / 가운데 상단 시너지(금·은·동)
+//              우측 상단 캐릭터 리스트 / 우측 하단 장비 리스트
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "SamsaraDeckEditWidget.generated.h"
+
+class UPanelWidget;
+class UScrollBox;
+class UTextBlock;
+class UUniformGridPanel;
+class UWrapBox;
+class USamsaraButton;
+class USamsaraGameInstance;
+class USamsaraDeckConfig;
+
+DECLARE_MULTICAST_DELEGATE(FSamsaraDeckEditClosed);
+
+UCLASS()
+class SAMSARA_API USamsaraDeckEditWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	FSamsaraDeckEditClosed OnClosed;
+
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+
+private:
+	void BuildLayout();
+	UScrollBox* AddPanel(class UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors);
+
+	/** 현재 덱 상태에 맞춰 덱 목록, 칸, 시너지, 리스트 강조를 다시 그린다 */
+	void Refresh();
+	void RefreshDeckList();
+	void RefreshSlots();
+	void RefreshSynergy();
+	void RefreshLists();
+	void ShowHint(const FText& Message);
+
+	void HandleDeckClicked(int32 DeckIndex);
+	void HandleAddDeck(int32 Unused);
+	void HandleSlotClicked(int32 SlotIndex);
+	void HandleSlotClear(int32 SlotIndex);
+	void HandleCharacterClicked(int32 CharacterIndex);
+	void HandleWeaponClicked(int32 WeaponIndex);
+	void HandleClose(int32 Unused);
+
+	USamsaraGameInstance* GetGI() const;
+	USamsaraDeckConfig* GetConfig() const;
+
+	UPROPERTY(Transient) TObjectPtr<UScrollBox> DeckList;
+	UPROPERTY(Transient) TObjectPtr<UWrapBox> SynergyBox;
+	UPROPERTY(Transient) TObjectPtr<UUniformGridPanel> SlotGrid;
+	UPROPERTY(Transient) TObjectPtr<UScrollBox> CharacterList;
+	UPROPERTY(Transient) TObjectPtr<UScrollBox> WeaponList;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> HintText;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<USamsaraButton>> CharacterButtons;
+	UPROPERTY(Transient) TArray<TObjectPtr<USamsaraButton>> WeaponButtons;
+
+	int32 SelectedSlot = 0;
+};

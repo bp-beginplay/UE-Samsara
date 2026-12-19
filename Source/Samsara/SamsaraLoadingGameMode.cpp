@@ -1,6 +1,5 @@
-#include "SamsaraLoadingGameMode.h"
+﻿#include "SamsaraLoadingGameMode.h"
 #include "SamsaraGameInstance.h"
-#include "SamsaraLobbyCharacter.h"
 #include "SamsaraLoadingWidget.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -35,11 +34,11 @@ void ASamsaraLoadingGameMode::BeginPlay()
 void ASamsaraLoadingGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(ProgressTimer);
-	if (PreloadHandle.IsValid())
+	if (PreloadHandle.IsValid() && !PreloadHandle->HasLoadCompleted())
 	{
 		PreloadHandle->CancelHandle();
-		PreloadHandle.Reset();
 	}
+	PreloadHandle.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -47,15 +46,22 @@ void ASamsaraLoadingGameMode::StartPreload()
 {
 	TArray<FSoftObjectPath> Assets;
 
-	// 로비 맵
 	if (const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>())
 	{
+		// 로비 맵
 		const FString PackageName = GI->LobbyMap;
 		Assets.Emplace(PackageName + TEXT(".") + FPackageName::GetShortName(PackageName));
-	}
 
-	// 로비에 세울 캐릭터 모형
-	ASamsaraLobbyCharacter::GetPreloadAssets(Assets);
+		// 캐릭터 메시와 대기 애니메이션 (로비와 덱 편성에서 사용)
+		if (const USamsaraDeckConfig* Config = GI->GetDeckConfig())
+		{
+			for (const FSamsaraCharacterDef& Def : Config->Characters)
+			{
+				if (!Def.Mesh.IsNull())          Assets.Add(Def.Mesh.ToSoftObjectPath());
+				if (!Def.IdleAnimation.IsNull()) Assets.Add(Def.IdleAnimation.ToSoftObjectPath());
+			}
+		}
+	}
 
 	PreloadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(
 		Assets, FStreamableDelegate::CreateUObject(this, &ASamsaraLoadingGameMode::HandlePreloadFinished));
@@ -80,6 +86,10 @@ void ASamsaraLoadingGameMode::UpdateProgress()
 void ASamsaraLoadingGameMode::HandlePreloadFinished()
 {
 	GetWorldTimerManager().ClearTimer(ProgressTimer);
+	if (USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>())
+	{
+		GI->PreloadedAssets = PreloadHandle; // 로비로 넘어가도 언로드되지 않게
+	}
 	if (LoadingWidget)
 	{
 		LoadingWidget->SetReady(true);

@@ -1,5 +1,7 @@
 ﻿#include "SamsaraLobbyWidget.h"
 #include "SamsaraUIStyle.h"
+#include "SamsaraDeckEditWidget.h"
+#include "GameFramework/PlayerController.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -92,8 +94,37 @@ void USamsaraLobbyWidget::HideNotice()
 
 void USamsaraLobbyWidget::HandleDeckClicked()
 {
-	// TODO: 덱 편성 UI (기획서 '덱 편성' 항목) - 이번 범위에서는 미구현
-	ShowNotice(LOCTEXT("DeckNotReady", "덱 편성은 아직 준비 중입니다."));
+	APlayerController* PC = GetOwningPlayer();
+	if (!PC || DeckEditWidget)
+	{
+		return;
+	}
+
+	DeckEditWidget = CreateWidget<USamsaraDeckEditWidget>(PC, USamsaraDeckEditWidget::StaticClass());
+	DeckEditWidget->OnClosed.AddUObject(this, &USamsaraLobbyWidget::HandleDeckEditClosed);
+	DeckEditWidget->AddToViewport(10);
+	SetVisibility(ESlateVisibility::Collapsed);
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(DeckEditWidget->TakeWidget());
+	PC->SetInputMode(InputMode);
+}
+
+void USamsaraLobbyWidget::HandleDeckEditClosed()
+{
+	if (DeckEditWidget)
+	{
+		DeckEditWidget->RemoveFromParent();
+		DeckEditWidget = nullptr;
+	}
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		FInputModeUIOnly InputMode;
+		InputMode.SetWidgetToFocus(TakeWidget());
+		PC->SetInputMode(InputMode);
+	}
 }
 
 void USamsaraLobbyWidget::HandlePvPClicked()

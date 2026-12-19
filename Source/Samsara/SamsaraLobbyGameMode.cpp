@@ -1,4 +1,4 @@
-#include "SamsaraLobbyGameMode.h"
+﻿#include "SamsaraLobbyGameMode.h"
 #include "SamsaraGameInstance.h"
 #include "SamsaraLobbyCharacter.h"
 #include "SamsaraLobbyWidget.h"
@@ -16,8 +16,22 @@ void ASamsaraLobbyGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SpawnDeckCharacters();
+	RefreshLineup();
 	SetupCameraAndUI();
+
+	if (USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>())
+	{
+		DecksChangedHandle = GI->OnDecksChanged.AddUObject(this, &ASamsaraLobbyGameMode::RefreshLineup);
+	}
+}
+
+void ASamsaraLobbyGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>())
+	{
+		GI->OnDecksChanged.Remove(DecksChangedHandle);
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 float ASamsaraLobbyGameMode::FindGroundZ(const FVector& Location) const
@@ -32,15 +46,36 @@ float ASamsaraLobbyGameMode::FindGroundZ(const FVector& Location) const
 	return Location.Z;
 }
 
-void ASamsaraLobbyGameMode::SpawnDeckCharacters()
+void ASamsaraLobbyGameMode::RefreshLineup()
 {
+	for (ASamsaraLobbyCharacter* Old : SpawnedCharacters)
+	{
+		if (Old)
+		{
+			Old->Destroy();
+		}
+	}
+	SpawnedCharacters.Reset();
+
 	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
-	if (!GI)
+	const USamsaraDeckConfig* Config = GI ? GI->GetDeckConfig() : nullptr;
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (!Config || !Deck)
 	{
 		return;
 	}
 
-	const int32 Count = FMath::Min(GI->SelectedDeck.Num(), USamsaraGameInstance::MaxDeckSize);
+	// 빈 칸은 건너뛰고 편성된 캐릭터만 한 줄로 세운다
+	TArray<const FSamsaraCharacterDef*> Members;
+	for (const FSamsaraDeckSlot& DeckSlot : Deck->Slots)
+	{
+		if (const FSamsaraCharacterDef* Def = Config->FindCharacter(DeckSlot.CharacterId))
+		{
+			Members.Add(Def);
+		}
+	}
+
+	const int32 Count = FMath::Min(Members.Num(), USamsaraGameInstance::MaxDeckSize);
 	const float FirstOffset = -0.5f * LineupSpacing * (Count - 1);
 
 	for (int32 Index = 0; Index < Count; ++Index)
@@ -55,7 +90,7 @@ void ASamsaraLobbyGameMode::SpawnDeckCharacters()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (ASamsaraLobbyCharacter* Character = GetWorld()->SpawnActor<ASamsaraLobbyCharacter>(Location, Facing, Params))
 		{
-			Character->ApplyDeckCharacter(GI->SelectedDeck[Index]);
+			Character->ApplyCharacter(*Members[Index]);
 			SpawnedCharacters.Add(Character);
 		}
 	}

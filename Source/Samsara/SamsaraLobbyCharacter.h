@@ -1,14 +1,13 @@
-// Samsara - 로비 맵에 서 있는 덱 캐릭터
-// 캐릭터 모델이 아직 없으므로 몸통(원기둥) + 머리(구) 플레이스홀더 모형으로 표시한다.
+// Samsara - 로비 맵에 서 있는 덱 캐릭터 (캐릭터 메시 + 대기 애니메이션)
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "SamsaraGameInstance.h"
+#include "SamsaraDeckTypes.h"
 #include "SamsaraLobbyCharacter.generated.h"
 
-class UStaticMeshComponent;
+class USkeletalMeshComponent;
 
 UCLASS()
 class SAMSARA_API ASamsaraLobbyCharacter : public AActor
@@ -18,22 +17,13 @@ class SAMSARA_API ASamsaraLobbyCharacter : public AActor
 public:
 	ASamsaraLobbyCharacter();
 
-	/** 덱 캐릭터 정보로 모형을 꾸민다 */
-	void ApplyDeckCharacter(const FSamsaraDeckCharacter& Character);
-
-	/** 로딩화면에서 미리 불러올 에셋 */
-	static void GetPreloadAssets(TArray<FSoftObjectPath>& OutAssets);
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lobby")
-	FSamsaraDeckCharacter DeckCharacter;
+	/** 캐릭터 정의로 메시와 대기 애니메이션을 지정한다 */
+	void ApplyCharacter(const FSamsaraCharacterDef& Character);
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Lobby")
 	TObjectPtr<USceneComponent> Root;
 
 	UPROPERTY(VisibleAnywhere, Category = "Lobby")
-	TObjectPtr<UStaticMeshComponent> Body;
-
-	UPROPERTY(VisibleAnywhere, Category = "Lobby")
-	TObjectPtr<UStaticMeshComponent> Head;
+	TObjectPtr<USkeletalMeshComponent> Mesh;
 };

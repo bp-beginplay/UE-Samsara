@@ -1,4 +1,4 @@
-// Samsara - 로비 게임 모드
+﻿// Samsara - 로비 게임 모드
 // 기획서: 로비 맵에 선택한 덱의 캐릭터가 나오고, 덱 편성 / PvP / 게임종료 버튼이 있다.
 
 #pragma once
@@ -24,23 +24,27 @@ public:
 
 	/** 캐릭터 사이 간격 (cm) */
 	UPROPERTY(EditAnywhere, Category = "Lobby")
-	float LineupSpacing = 150.f;
+	float LineupSpacing = 120.f;
 
 	/** 캐릭터 줄을 바라보는 카메라 위치/회전. 버튼이 오른쪽에 있어 캐릭터는 화면 왼쪽에 오도록 둔다. */
 	UPROPERTY(EditAnywhere, Category = "Lobby")
-	FVector CameraLocation = FVector(-1000.f, 280.f, 260.f);
+	FVector CameraLocation = FVector(-620.f, 230.f, 170.f);
 
 	UPROPERTY(EditAnywhere, Category = "Lobby")
-	FRotator CameraRotation = FRotator(-8.f, 0.f, 0.f);
+	FRotator CameraRotation = FRotator(-6.f, 0.f, 0.f);
 
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Lobby")
 	TArray<TObjectPtr<ASamsaraLobbyCharacter>> SpawnedCharacters;
 
+	/** 선택한 덱의 캐릭터를 다시 세운다 */
+	void RefreshLineup();
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	void SpawnDeckCharacters();
+	FDelegateHandle DecksChangedHandle;
 	void SetupCameraAndUI();
 	float FindGroundZ(const FVector& Location) const;
 

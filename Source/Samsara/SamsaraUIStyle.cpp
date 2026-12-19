@@ -22,9 +22,9 @@ namespace SamsaraUI
 		return Block;
 	}
 
-	UButton* MakeButton(UWidgetTree* Tree, const FText& Label, int32 FontSize, UTextBlock** OutLabel)
+	UButton* MakeButton(UWidgetTree* Tree, const FText& Label, int32 FontSize, UTextBlock** OutLabel, TSubclassOf<UButton> ButtonClass)
 	{
-		UButton* Button = Tree->ConstructWidget<UButton>();
+		UButton* Button = Tree->ConstructWidget<UButton>(ButtonClass ? ButtonClass : TSubclassOf<UButton>(UButton::StaticClass()));
 
 		UTextBlock* LabelBlock = MakeText(Tree, Label, FontSize, true, FLinearColor(0.05f, 0.05f, 0.07f));
 		if (UButtonSlot* ButtonSlot = Cast<UButtonSlot>(Button->AddChild(LabelBlock)))

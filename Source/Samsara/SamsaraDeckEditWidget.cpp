@@ -1,0 +1,511 @@
+﻿#include "SamsaraDeckEditWidget.h"
+#include "SamsaraButton.h"
+#include "SamsaraGameInstance.h"
+#include "SamsaraUIStyle.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/ScrollBox.h"
+#include "Components/ScrollBoxSlot.h"
+#include "Components/TextBlock.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/UniformGridSlot.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Components/WrapBox.h"
+#include "Components/WrapBoxSlot.h"
+
+#define LOCTEXT_NAMESPACE "SamsaraDeckEdit"
+
+namespace
+{
+	const FLinearColor PanelColor(0.06f, 0.06f, 0.08f, 0.92f);
+	const FLinearColor MutedText(0.65f, 0.65f, 0.7f);
+
+	FLinearColor TierColor(ESamsaraSynergyTier Tier)
+	{
+		switch (Tier)
+		{
+		case ESamsaraSynergyTier::Gold:   return FLinearColor(1.0f, 0.78f, 0.2f);
+		case ESamsaraSynergyTier::Silver: return FLinearColor(0.8f, 0.82f, 0.88f);
+		case ESamsaraSynergyTier::Bronze: return FLinearColor(0.8f, 0.5f, 0.25f);
+		default:                          return FLinearColor(0.3f, 0.3f, 0.33f);
+		}
+	}
+
+	FText TierName(ESamsaraSynergyTier Tier)
+	{
+		switch (Tier)
+		{
+		case ESamsaraSynergyTier::Gold:   return LOCTEXT("Gold", "금");
+		case ESamsaraSynergyTier::Silver: return LOCTEXT("Silver", "은");
+		case ESamsaraSynergyTier::Bronze: return LOCTEXT("Bronze", "동");
+		default:                          return FText::GetEmpty();
+		}
+	}
+}
+
+USamsaraGameInstance* USamsaraDeckEditWidget::GetGI() const
+{
+	return GetGameInstance<USamsaraGameInstance>();
+}
+
+USamsaraDeckConfig* USamsaraDeckEditWidget::GetConfig() const
+{
+	const USamsaraGameInstance* GI = GetGI();
+	return GI ? GI->GetDeckConfig() : nullptr;
+}
+
+TSharedRef<SWidget> USamsaraDeckEditWidget::RebuildWidget()
+{
+	if (!WidgetTree)
+	{
+		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
+	}
+	if (!WidgetTree->RootWidget)
+	{
+		SetIsFocusable(true);
+		BuildLayout();
+		Refresh();
+	}
+	return Super::RebuildWidget();
+}
+
+UScrollBox* USamsaraDeckEditWidget::AddPanel(UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors)
+{
+	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>();
+	Panel->SetBrushColor(PanelColor);
+	Panel->SetPadding(FMargin(12.f));
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel))
+	{
+		PanelSlot->SetAnchors(Anchors);
+		PanelSlot->SetOffsets(FMargin(0.f));
+	}
+
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	Panel->SetContent(Column);
+
+	UTextBlock* Header = SamsaraUI::MakeText(WidgetTree, Title, 16, true, MutedText);
+	Header->SetJustification(ETextJustify::Left);
+	if (UVerticalBoxSlot* HeaderSlot = Column->AddChildToVerticalBox(Header))
+	{
+		HeaderSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
+	}
+
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+	if (UVerticalBoxSlot* ScrollSlot = Column->AddChildToVerticalBox(Scroll))
+	{
+		ScrollSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
+	return Scroll;
+}
+
+void USamsaraDeckEditWidget::BuildLayout()
+{
+	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+	WidgetTree->RootWidget = Root;
+
+	// 로비 위에 어둡게 깔리는 배경
+	UBorder* Dim = WidgetTree->ConstructWidget<UBorder>();
+	Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.6f));
+	if (UCanvasPanelSlot* DimSlot = Root->AddChildToCanvas(Dim))
+	{
+		DimSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		DimSlot->SetOffsets(FMargin(0.f));
+	}
+
+	// 제목 + 닫기
+	UTextBlock* Title = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Title", "덱 편성"), 28, true);
+	if (UCanvasPanelSlot* TitleSlot = Root->AddChildToCanvas(Title))
+	{
+		TitleSlot->SetAnchors(FAnchors(0.03f, 0.04f));
+		TitleSlot->SetAutoSize(true);
+	}
+
+	USamsaraButton* Close = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Close", "닫기"), 18, nullptr, USamsaraButton::StaticClass()));
+	Close->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleClose);
+	if (UCanvasPanelSlot* CloseSlot = Root->AddChildToCanvas(Close))
+	{
+		CloseSlot->SetAnchors(FAnchors(0.97f, 0.04f));
+		CloseSlot->SetAlignment(FVector2D(1.f, 0.f));
+		CloseSlot->SetAutoSize(true);
+	}
+
+	// 좌측: 덱 버튼, 덱 추가
+	DeckList = AddPanel(Root, LOCTEXT("Decks", "덱"), FAnchors(0.03f, 0.12f, 0.16f, 0.92f));
+
+	// 가운데 상단: 시너지
+	UBorder* SynergyPanel = WidgetTree->ConstructWidget<UBorder>();
+	SynergyPanel->SetBrushColor(PanelColor);
+	SynergyPanel->SetPadding(FMargin(12.f, 8.f));
+	SynergyPanel->SetHorizontalAlignment(HAlign_Fill);
+	SynergyPanel->SetVerticalAlignment(VAlign_Center);
+	if (UCanvasPanelSlot* SynergySlot = Root->AddChildToCanvas(SynergyPanel))
+	{
+		SynergySlot->SetAnchors(FAnchors(0.18f, 0.12f, 0.70f, 0.22f));
+		SynergySlot->SetOffsets(FMargin(0.f));
+	}
+	SynergyBox = WidgetTree->ConstructWidget<UWrapBox>();
+	SynergyBox->SetInnerSlotPadding(FVector2D(8.f, 8.f));
+	SynergyPanel->SetContent(SynergyBox);
+
+	// 가운데: 편성 칸 6개 (3 x 2)
+	UBorder* SlotPanel = WidgetTree->ConstructWidget<UBorder>();
+	SlotPanel->SetBrushColor(PanelColor);
+	SlotPanel->SetPadding(FMargin(12.f));
+	if (UCanvasPanelSlot* SlotPanelSlot = Root->AddChildToCanvas(SlotPanel))
+	{
+		SlotPanelSlot->SetAnchors(FAnchors(0.18f, 0.24f, 0.70f, 0.86f));
+		SlotPanelSlot->SetOffsets(FMargin(0.f));
+	}
+	SlotGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+	SlotGrid->SetSlotPadding(FMargin(8.f));
+	SlotPanel->SetContent(SlotGrid);
+
+	// 안내 문구
+	HintText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText);
+	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(HintText))
+	{
+		HintSlot->SetAnchors(FAnchors(0.44f, 0.89f));
+		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		HintSlot->SetAutoSize(true);
+	}
+
+	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
+	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.72f, 0.12f, 0.97f, 0.51f));
+	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.72f, 0.53f, 0.97f, 0.92f));
+
+	if (const USamsaraDeckConfig* Config = GetConfig())
+	{
+		for (int32 Index = 0; Index < Config->Characters.Num(); ++Index)
+		{
+			const FSamsaraCharacterDef& Def = Config->Characters[Index];
+			const FText Label = FText::Format(LOCTEXT("CharacterEntry", "{0}  ·  {1}"), Def.DisplayName, Def.Trait);
+			USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Label, 16, nullptr, USamsaraButton::StaticClass()));
+			Button->Payload = Index;
+			Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleCharacterClicked);
+			if (UScrollBoxSlot* EntrySlot = Cast<UScrollBoxSlot>(CharacterList->AddChild(Button)))
+			{
+				EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
+				EntrySlot->SetHorizontalAlignment(HAlign_Fill);
+			}
+			CharacterButtons.Add(Button);
+		}
+
+		for (int32 Index = 0; Index < Config->Weapons.Num(); ++Index)
+		{
+			USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Config->Weapons[Index].DisplayName, 16, nullptr, USamsaraButton::StaticClass()));
+			Button->Payload = Index;
+			Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleWeaponClicked);
+			if (UScrollBoxSlot* EntrySlot = Cast<UScrollBoxSlot>(WeaponList->AddChild(Button)))
+			{
+				EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
+				EntrySlot->SetHorizontalAlignment(HAlign_Fill);
+			}
+			WeaponButtons.Add(Button);
+		}
+	}
+}
+
+void USamsaraDeckEditWidget::Refresh()
+{
+	RefreshDeckList();
+	RefreshSlots();
+	RefreshSynergy();
+	RefreshLists();
+}
+
+void USamsaraDeckEditWidget::RefreshDeckList()
+{
+	const USamsaraGameInstance* GI = GetGI();
+	if (!GI || !DeckList)
+	{
+		return;
+	}
+	DeckList->ClearChildren();
+
+	const TArray<FSamsaraDeck>& Decks = GI->GetDecks();
+	for (int32 Index = 0; Index < Decks.Num(); ++Index)
+	{
+		USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Decks[Index].Name, 18, nullptr, USamsaraButton::StaticClass()));
+		Button->Payload = Index;
+		Button->SetHighlighted(Index == GI->GetSelectedDeckIndex());
+		Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleDeckClicked);
+		if (UScrollBoxSlot* EntrySlot = Cast<UScrollBoxSlot>(DeckList->AddChild(Button)))
+		{
+			EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
+			EntrySlot->SetHorizontalAlignment(HAlign_Fill);
+		}
+	}
+
+	USamsaraButton* Add = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("AddDeck", "+ 덱 추가"), 18, nullptr, USamsaraButton::StaticClass()));
+	Add->SetBackgroundColor(FLinearColor(0.6f, 0.6f, 0.65f));
+	Add->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleAddDeck);
+	if (UScrollBoxSlot* AddSlot = Cast<UScrollBoxSlot>(DeckList->AddChild(Add)))
+	{
+		AddSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
+}
+
+void USamsaraDeckEditWidget::RefreshSlots()
+{
+	const USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (!Deck || !SlotGrid)
+	{
+		return;
+	}
+	SlotGrid->ClearChildren();
+
+	for (int32 SlotIndex = 0; SlotIndex < Deck->Slots.Num(); ++SlotIndex)
+	{
+		const FSamsaraDeckSlot& DeckSlot = Deck->Slots[SlotIndex];
+		const FSamsaraCharacterDef* Character = Config ? Config->FindCharacter(DeckSlot.CharacterId) : nullptr;
+		const FSamsaraWeaponDef* Weapon = Config ? Config->FindWeapon(DeckSlot.WeaponId) : nullptr;
+
+		UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
+		Card->SetBrushColor(SlotIndex == SelectedSlot ? FLinearColor(1.f, 0.75f, 0.25f, 0.35f) : FLinearColor(1.f, 1.f, 1.f, 0.06f));
+		Card->SetPadding(FMargin(10.f));
+
+		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+		Card->SetContent(Column);
+
+		// 캐릭터 (누르면 이 칸 선택)
+		const FText CharacterLabel = Character ? Character->DisplayName : LOCTEXT("EmptySlot", "빈 칸");
+		USamsaraButton* CharacterButton = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, CharacterLabel, 20, nullptr, USamsaraButton::StaticClass()));
+		CharacterButton->Payload = SlotIndex;
+		CharacterButton->SetHighlighted(SlotIndex == SelectedSlot);
+		CharacterButton->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleSlotClicked);
+		if (UVerticalBoxSlot* CharacterSlot = Column->AddChildToVerticalBox(CharacterButton))
+		{
+			CharacterSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		}
+
+		if (Character)
+		{
+			UTextBlock* TraitText = SamsaraUI::MakeText(WidgetTree, Character->Trait, 14, false, MutedText);
+			if (UVerticalBoxSlot* TraitSlot = Column->AddChildToVerticalBox(TraitText))
+			{
+				TraitSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
+			}
+		}
+
+		// 장착 무기
+		const FText WeaponLabel = Weapon ? Weapon->DisplayName : LOCTEXT("NoWeapon", "무기 없음");
+		UTextBlock* WeaponText = SamsaraUI::MakeText(WidgetTree, WeaponLabel, 16, false, Weapon ? FLinearColor::White : MutedText);
+		if (UVerticalBoxSlot* WeaponSlot = Column->AddChildToVerticalBox(WeaponText))
+		{
+			WeaponSlot->SetPadding(FMargin(0.f, 6.f));
+		}
+
+		if (Character)
+		{
+			USamsaraButton* ClearButton = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Remove", "빼기"), 14, nullptr, USamsaraButton::StaticClass()));
+			ClearButton->Payload = SlotIndex;
+			ClearButton->SetBackgroundColor(FLinearColor(0.6f, 0.6f, 0.65f));
+			ClearButton->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleSlotClear);
+			if (UVerticalBoxSlot* ClearSlot = Column->AddChildToVerticalBox(ClearButton))
+			{
+				ClearSlot->SetHorizontalAlignment(HAlign_Center);
+			}
+		}
+
+		if (UUniformGridSlot* GridSlot = SlotGrid->AddChildToUniformGrid(Card, SlotIndex / 3, SlotIndex % 3))
+		{
+			GridSlot->SetHorizontalAlignment(HAlign_Fill);
+			GridSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+	}
+}
+
+void USamsaraDeckEditWidget::RefreshSynergy()
+{
+	const USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (!Deck || !Config || !SynergyBox)
+	{
+		return;
+	}
+	SynergyBox->ClearChildren();
+
+	// 특성별 인원 수 (편성 순서대로)
+	TArray<FString> Order;
+	TMap<FString, int32> Counts;
+	TMap<FString, FText> Names;
+	for (const FSamsaraDeckSlot& DeckSlot : Deck->Slots)
+	{
+		if (const FSamsaraCharacterDef* Character = Config->FindCharacter(DeckSlot.CharacterId))
+		{
+			const FString Key = Character->Trait.ToString();
+			if (!Counts.Contains(Key))
+			{
+				Order.Add(Key);
+				Names.Add(Key, Character->Trait);
+			}
+			++Counts.FindOrAdd(Key);
+		}
+	}
+
+	if (Order.IsEmpty())
+	{
+		UTextBlock* Empty = SamsaraUI::MakeText(WidgetTree, LOCTEXT("NoSynergy", "시너지 없음"), 16, false, MutedText);
+		SynergyBox->AddChildToWrapBox(Empty);
+		return;
+	}
+
+	for (const FString& Key : Order)
+	{
+		const int32 Count = Counts[Key];
+		const ESamsaraSynergyTier Tier = Config->GetTier(Count);
+
+		FText Label;
+		if (Tier == ESamsaraSynergyTier::None)
+		{
+			Label = FText::Format(LOCTEXT("SynergyInactive", "{0}  {1}/{2}"), Names[Key], Count, Config->BronzeCount);
+		}
+		else
+		{
+			Label = FText::Format(LOCTEXT("SynergyActive", "{0} · {1}  ({2})"), Names[Key], TierName(Tier), Count);
+		}
+
+		UBorder* Badge = WidgetTree->ConstructWidget<UBorder>();
+		Badge->SetBrushColor(TierColor(Tier));
+		Badge->SetPadding(FMargin(14.f, 6.f));
+		const bool bActive = Tier != ESamsaraSynergyTier::None;
+		Badge->SetContent(SamsaraUI::MakeText(WidgetTree, Label, 16, bActive,
+			bActive ? FLinearColor(0.05f, 0.05f, 0.07f) : FLinearColor::White));
+		SynergyBox->AddChildToWrapBox(Badge);
+	}
+}
+
+void USamsaraDeckEditWidget::RefreshLists()
+{
+	const USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (!Deck || !Config)
+	{
+		return;
+	}
+
+	// 덱에 들어 있는 캐릭터 강조
+	for (USamsaraButton* Button : CharacterButtons)
+	{
+		const FName Id = Config->Characters.IsValidIndex(Button->Payload) ? Config->Characters[Button->Payload].Id : NAME_None;
+		const bool bInDeck = Deck->Slots.ContainsByPredicate([Id](const FSamsaraDeckSlot& S) { return S.CharacterId == Id; });
+		Button->SetHighlighted(bInDeck);
+	}
+
+	// 선택한 칸에 장착된 무기 강조
+	const FName SelectedWeapon = Deck->Slots.IsValidIndex(SelectedSlot) ? Deck->Slots[SelectedSlot].WeaponId : NAME_None;
+	for (USamsaraButton* Button : WeaponButtons)
+	{
+		const FName Id = Config->Weapons.IsValidIndex(Button->Payload) ? Config->Weapons[Button->Payload].Id : NAME_None;
+		Button->SetHighlighted(!SelectedWeapon.IsNone() && Id == SelectedWeapon);
+	}
+}
+
+void USamsaraDeckEditWidget::ShowHint(const FText& Message)
+{
+	if (HintText)
+	{
+		HintText->SetText(Message);
+	}
+}
+
+void USamsaraDeckEditWidget::HandleDeckClicked(int32 DeckIndex)
+{
+	if (USamsaraGameInstance* GI = GetGI())
+	{
+		GI->SelectDeck(DeckIndex);
+		SelectedSlot = 0;
+		Refresh();
+	}
+}
+
+void USamsaraDeckEditWidget::HandleAddDeck(int32 /*Unused*/)
+{
+	if (USamsaraGameInstance* GI = GetGI())
+	{
+		GI->AddDeck();
+		SelectedSlot = 0;
+		Refresh();
+	}
+}
+
+void USamsaraDeckEditWidget::HandleSlotClicked(int32 SlotIndex)
+{
+	SelectedSlot = SlotIndex;
+	RefreshSlots();
+	RefreshLists();
+}
+
+void USamsaraDeckEditWidget::HandleSlotClear(int32 SlotIndex)
+{
+	if (USamsaraGameInstance* GI = GetGI())
+	{
+		GI->ClearSlot(GI->GetSelectedDeckIndex(), SlotIndex);
+		SelectedSlot = SlotIndex;
+		Refresh();
+	}
+}
+
+void USamsaraDeckEditWidget::HandleCharacterClicked(int32 CharacterIndex)
+{
+	USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	if (!GI || !Config || !Config->Characters.IsValidIndex(CharacterIndex))
+	{
+		return;
+	}
+
+	const int32 DeckIndex = GI->GetSelectedDeckIndex();
+	GI->SetSlotCharacter(DeckIndex, SelectedSlot, Config->Characters[CharacterIndex].Id);
+
+	// 다음 빈 칸으로 선택을 옮겨 연달아 편성하기 쉽게
+	if (const FSamsaraDeck* Deck = GI->GetSelectedDeck())
+	{
+		for (int32 Step = 1; Step < Deck->Slots.Num(); ++Step)
+		{
+			const int32 Next = (SelectedSlot + Step) % Deck->Slots.Num();
+			if (Deck->Slots[Next].IsEmpty())
+			{
+				SelectedSlot = Next;
+				break;
+			}
+		}
+	}
+	ShowHint(LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."));
+	Refresh();
+}
+
+void USamsaraDeckEditWidget::HandleWeaponClicked(int32 WeaponIndex)
+{
+	USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (!Deck || !Config || !Config->Weapons.IsValidIndex(WeaponIndex))
+	{
+		return;
+	}
+
+	if (!Deck->Slots.IsValidIndex(SelectedSlot) || Deck->Slots[SelectedSlot].IsEmpty())
+	{
+		ShowHint(LOCTEXT("NeedCharacter", "무기를 장착할 캐릭터가 있는 칸을 먼저 고르세요."));
+		return;
+	}
+
+	GI->SetSlotWeapon(GI->GetSelectedDeckIndex(), SelectedSlot, Config->Weapons[WeaponIndex].Id);
+	ShowHint(LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."));
+	Refresh();
+}
+
+void USamsaraDeckEditWidget::HandleClose(int32 /*Unused*/)
+{
+	OnClosed.Broadcast();
+}
+
+#undef LOCTEXT_NAMESPACE

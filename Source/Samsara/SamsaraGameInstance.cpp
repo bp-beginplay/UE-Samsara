@@ -1,29 +1,18 @@
 ﻿#include "SamsaraGameInstance.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/StreamableManager.h"
+
+#define LOCTEXT_NAMESPACE "SamsaraDeck"
+
+namespace
+{
+	const TCHAR* DeckSaveSlot = TEXT("Decks");
+}
 
 void USamsaraGameInstance::Init()
 {
 	Super::Init();
-
-	// 덱 편성 기능이 아직 없으므로, 최대 인원(6명)의 플레이스홀더 덱을 기본 선택 덱으로 둔다.
-	if (SelectedDeck.IsEmpty())
-	{
-		const FLinearColor Colors[MaxDeckSize] = {
-			FLinearColor(0.85f, 0.25f, 0.25f),
-			FLinearColor(0.25f, 0.55f, 0.90f),
-			FLinearColor(0.30f, 0.75f, 0.40f),
-			FLinearColor(0.90f, 0.75f, 0.25f),
-			FLinearColor(0.65f, 0.40f, 0.85f),
-			FLinearColor(0.85f, 0.85f, 0.85f),
-		};
-
-		for (int32 Index = 0; Index < MaxDeckSize; ++Index)
-		{
-			FSamsaraDeckCharacter& Character = SelectedDeck.AddDefaulted_GetRef();
-			Character.DisplayName = FText::Format(NSLOCTEXT("Samsara", "PlaceholderCharacter", "캐릭터 {0}"), Index + 1);
-			Character.PlaceholderColor = Colors[Index];
-		}
-	}
+	LoadDecks();
 }
 
 void USamsaraGameInstance::OpenLobby()
@@ -31,3 +20,135 @@ void USamsaraGameInstance::OpenLobby()
 	// 로비 맵의 World Settings 에 SamsaraLobbyGameMode 가 지정되어 있다.
 	UGameplayStatics::OpenLevel(this, FName(*LobbyMap));
 }
+
+USamsaraDeckConfig* USamsaraGameInstance::GetDeckConfig() const
+{
+	if (!CachedConfig)
+	{
+		CachedConfig = DeckConfigAsset.LoadSynchronous();
+	}
+	return CachedConfig;
+}
+
+FSamsaraDeck USamsaraGameInstance::MakeEmptyDeck(int32 Number) const
+{
+	FSamsaraDeck Deck;
+	Deck.Name = FText::Format(LOCTEXT("DeckName", "덱 {0}"), Number);
+	Deck.Slots.SetNum(MaxDeckSize);
+	return Deck;
+}
+
+void USamsaraGameInstance::LoadDecks()
+{
+	if (const USamsaraDeckSaveGame* Save = Cast<USamsaraDeckSaveGame>(UGameplayStatics::LoadGameFromSlot(DeckSaveSlot, 0)))
+	{
+		Decks = Save->Decks;
+		SelectedDeckIndex = Save->SelectedDeckIndex;
+	}
+
+	for (FSamsaraDeck& Deck : Decks)
+	{
+		Deck.Slots.SetNum(MaxDeckSize);
+	}
+
+	if (Decks.IsEmpty())
+	{
+		// 처음 실행: 빈 덱 1개
+		Decks.Add(MakeEmptyDeck(1));
+	}
+	SelectedDeckIndex = FMath::Clamp(SelectedDeckIndex, 0, Decks.Num() - 1);
+}
+
+void USamsaraGameInstance::SaveDecks()
+{
+	USamsaraDeckSaveGame* Save = Cast<USamsaraDeckSaveGame>(UGameplayStatics::CreateSaveGameObject(USamsaraDeckSaveGame::StaticClass()));
+	Save->Decks = Decks;
+	Save->SelectedDeckIndex = SelectedDeckIndex;
+	UGameplayStatics::SaveGameToSlot(Save, DeckSaveSlot, 0);
+}
+
+void USamsaraGameInstance::NotifyChanged()
+{
+	SaveDecks();
+	OnDecksChanged.Broadcast();
+}
+
+const FSamsaraDeck* USamsaraGameInstance::GetSelectedDeck() const
+{
+	return Decks.IsValidIndex(SelectedDeckIndex) ? &Decks[SelectedDeckIndex] : nullptr;
+}
+
+FSamsaraDeckSlot* USamsaraGameInstance::GetSlot(int32 DeckIndex, int32 SlotIndex)
+{
+	if (Decks.IsValidIndex(DeckIndex) && Decks[DeckIndex].Slots.IsValidIndex(SlotIndex))
+	{
+		return &Decks[DeckIndex].Slots[SlotIndex];
+	}
+	return nullptr;
+}
+
+void USamsaraGameInstance::SelectDeck(int32 Index)
+{
+	if (Decks.IsValidIndex(Index) && Index != SelectedDeckIndex)
+	{
+		SelectedDeckIndex = Index;
+		NotifyChanged();
+	}
+}
+
+int32 USamsaraGameInstance::AddDeck()
+{
+	const int32 Index = Decks.Add(MakeEmptyDeck(Decks.Num() + 1));
+	SelectedDeckIndex = Index;
+	NotifyChanged();
+	return Index;
+}
+
+void USamsaraGameInstance::SetSlotCharacter(int32 DeckIndex, int32 SlotIndex, FName CharacterId)
+{
+	FSamsaraDeckSlot* Slot = GetSlot(DeckIndex, SlotIndex);
+	if (!Slot)
+	{
+		return;
+	}
+
+	const USamsaraDeckConfig* Config = GetDeckConfig();
+	if (Config && !Config->bAllowDuplicateCharacters)
+	{
+		for (int32 Other = 0; Other < Decks[DeckIndex].Slots.Num(); ++Other)
+		{
+			FSamsaraDeckSlot& OtherSlot = Decks[DeckIndex].Slots[Other];
+			if (Other != SlotIndex && OtherSlot.CharacterId == CharacterId)
+			{
+				OtherSlot = FSamsaraDeckSlot();
+			}
+		}
+	}
+
+	if (Slot->CharacterId != CharacterId)
+	{
+		Slot->CharacterId = CharacterId;
+	}
+	NotifyChanged();
+}
+
+void USamsaraGameInstance::SetSlotWeapon(int32 DeckIndex, int32 SlotIndex, FName WeaponId)
+{
+	FSamsaraDeckSlot* Slot = GetSlot(DeckIndex, SlotIndex);
+	if (Slot && !Slot->IsEmpty())
+	{
+		Slot->WeaponId = WeaponId;
+		NotifyChanged();
+	}
+}
+
+void USamsaraGameInstance::ClearSlot(int32 DeckIndex, int32 SlotIndex)
+{
+	if (FSamsaraDeckSlot* Slot = GetSlot(DeckIndex, SlotIndex))
+	{
+		*Slot = FSamsaraDeckSlot();
+		NotifyChanged();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE
