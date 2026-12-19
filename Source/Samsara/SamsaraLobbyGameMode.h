@@ -28,7 +28,7 @@ public:
 
 	/** 캐릭터 줄을 바라보는 카메라 위치/회전. 버튼이 오른쪽에 있어 캐릭터는 화면 왼쪽에 오도록 둔다. */
 	UPROPERTY(EditAnywhere, Category = "Lobby")
-	FVector CameraLocation = FVector(-620.f, 230.f, 170.f);
+	FVector CameraLocation = FVector(-780.f, 120.f, 180.f);
 
 	UPROPERTY(EditAnywhere, Category = "Lobby")
 	FRotator CameraRotation = FRotator(-6.f, 0.f, 0.f);
