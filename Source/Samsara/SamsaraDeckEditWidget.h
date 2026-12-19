@@ -53,7 +53,16 @@ private:
 	void HandleSlotClear(int32 SlotIndex);
 	void HandleWeaponClear(int32 SlotIndex);
 	/** 우측 상단에 겹쳐 놓는 작은 빼기 버튼 */
-	class USamsaraButton* MakeRemoveButton(int32 SlotIndex, void (USamsaraDeckEditWidget::*Handler)(int32));
+	class UWidget* MakeRemoveButton(int32 SlotIndex, void (USamsaraDeckEditWidget::*Handler)(int32));
+	/** 이미지를 꽉 채운 버튼 (이미지가 없으면 어두운 빈 칸) */
+	class USamsaraButton* MakeImageButton(class UTexture2D* Texture, int32 Payload, void (USamsaraDeckEditWidget::*Handler)(int32));
+	/** 크기가 고정된 정사각형. CornerButton은 우측 상단에 겹친다 */
+	class UWidget* MakeSquare(class UWidget* Content, float Size, class UWidget* CornerButton);
+
+	static constexpr float SlotPortraitSize = 150.f;
+	static constexpr float SlotGap = 6.f;
+	static constexpr float SlotCardPadding = 8.f;
+	static constexpr float RemoveButtonSize = 22.f;
 	void HandleCharacterClicked(int32 CharacterIndex);
 	void HandleWeaponClicked(int32 WeaponIndex);
 	void HandleClose(int32 Unused);

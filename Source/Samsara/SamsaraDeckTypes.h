@@ -53,6 +53,10 @@ struct FSamsaraCharacterDef
 	/** 캐릭터 리스트 버튼에 쓰는 이미지 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UTexture2D> Icon;
+
+	/** 덱 칸에 보여 줄 특성(시너지) 아이콘 (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	TSoftObjectPtr<UTexture2D> TraitIcon;
 };
 
 /** 장착 가능한 무기 1종 */
@@ -115,6 +119,10 @@ public:
 	/** 한 덱에 같은 캐릭터를 여러 번 넣을 수 있는지 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Deck")
 	bool bAllowDuplicateCharacters = false;
+
+	/** 덱 칸의 빼기(X) 버튼 이미지 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TSoftObjectPtr<UTexture2D> RemoveIcon;
 
 	const FSamsaraCharacterDef* FindCharacter(FName Id) const;
 	const FSamsaraWeaponDef* FindWeapon(FName Id) const;

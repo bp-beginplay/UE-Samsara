@@ -405,153 +405,110 @@ void USamsaraDeckEditWidget::RefreshSlots()
 		const FSamsaraCharacterDef* Character = Config ? Config->FindCharacter(DeckSlot.CharacterId) : nullptr;
 		const FSamsaraWeaponDef* Weapon = Config ? Config->FindWeapon(DeckSlot.WeaponId) : nullptr;
 
+		// 칸 = 캐릭터 이미지(큰 정사각형) + 그 아래 무기 이미지와 특성 아이콘(작은 정사각형 둘). 글자 없음, 크기 고정
 		UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
-		Card->SetBrushColor(SlotIndex == SelectedSlot ? FLinearColor(1.f, 0.75f, 0.25f, 0.35f) : FLinearColor(1.f, 1.f, 1.f, 0.06f));
-		Card->SetPadding(FMargin(10.f));
+		Card->SetBrushColor(SlotIndex == SelectedSlot ? FLinearColor(1.f, 0.75f, 0.25f, 0.55f) : FLinearColor(1.f, 1.f, 1.f, 0.06f));
+		Card->SetPadding(FMargin(SlotCardPadding));
 
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
 		Card->SetContent(Column);
 
-		// 캐릭터 (누르면 이 칸 선택)
-		const FText CharacterLabel = Character ? Character->DisplayName : LOCTEXT("EmptySlot", "빈 칸");
-		USamsaraButton* CharacterButton = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, CharacterLabel, 20, nullptr, USamsaraButton::StaticClass()));
-		CharacterButton->Payload = SlotIndex;
-		CharacterButton->SetHighlighted(SlotIndex == SelectedSlot);
-		CharacterButton->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleSlotClicked);
-		if (UTexture2D* Portrait = Character ? Character->Icon.LoadSynchronous() : nullptr)
-		{
-			// 캐릭터 이미지를 칸 가득 (넘치는 부분은 잘라냄) + 아래에 이름
-			UImage* Picture = WidgetTree->ConstructWidget<UImage>();
-			Picture->SetBrushFromTexture(Portrait);
-			UScaleBox* Fill = WidgetTree->ConstructWidget<UScaleBox>();
-			Fill->SetStretch(EStretch::ScaleToFill);
-			Fill->SetContent(Picture);
+		// 캐릭터 (누르면 이 칸 선택). 캐릭터가 있으면 우측 상단에 X (칸 비우기)
+		USamsaraButton* CharacterButton = MakeImageButton(Character ? Character->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleSlotClicked);
+		CharacterButton->SetToolTipText(Character ? Character->DisplayName : FText::GetEmpty());
+		Column->AddChildToVerticalBox(MakeSquare(CharacterButton, SlotPortraitSize,
+			Character ? MakeRemoveButton(SlotIndex, &USamsaraDeckEditWidget::HandleSlotClear) : nullptr));
 
-			UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Character->DisplayName, 18, true, FLinearColor::White);
-			NameText->SetShadowOffset(FVector2D(1.f, 1.f));
-			NameText->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
+		UHorizontalBox* Bottom = WidgetTree->ConstructWidget<UHorizontalBox>();
+		if (UVerticalBoxSlot* BottomSlot = Column->AddChildToVerticalBox(Bottom))
+		{
+			BottomSlot->SetPadding(FMargin(0.f, SlotGap, 0.f, 0.f));
+		}
+		const float SmallSize = (SlotPortraitSize - SlotGap) * 0.5f;
 
-			UOverlay* Stack = WidgetTree->ConstructWidget<UOverlay>();
-			Stack->SetClipping(EWidgetClipping::ClipToBounds);
-			if (UOverlaySlot* FillSlot = Stack->AddChildToOverlay(Fill))
-			{
-				FillSlot->SetHorizontalAlignment(HAlign_Fill);
-				FillSlot->SetVerticalAlignment(VAlign_Fill);
-			}
-			// 이름 뒤에 반투명 띠를 깔아 이미지 위에서도 읽히게
-			UBorder* NameBand = WidgetTree->ConstructWidget<UBorder>();
-			NameBand->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
-			NameBand->SetPadding(FMargin(4.f, 2.f));
-			NameBand->SetHorizontalAlignment(HAlign_Center);
-			NameBand->SetContent(NameText);
-			if (UOverlaySlot* NameSlot = Stack->AddChildToOverlay(NameBand))
-			{
-				NameSlot->SetHorizontalAlignment(HAlign_Fill);
-				NameSlot->SetVerticalAlignment(VAlign_Bottom);
-			}
-
-			CharacterButton->SetContent(Stack);
-			FButtonStyle Style = CharacterButton->GetStyle();
-			Style.SetNormalPadding(FMargin(0.f));
-			Style.SetPressedPadding(FMargin(0.f));
-			CharacterButton->SetStyle(Style);
-			if (UButtonSlot* StackSlot = Cast<UButtonSlot>(Stack->Slot))
-			{
-				StackSlot->SetPadding(FMargin(4.f));
-				StackSlot->SetHorizontalAlignment(HAlign_Fill);
-				StackSlot->SetVerticalAlignment(VAlign_Fill);
-			}
-		}
-		// 캐릭터 영역: 캐릭터 버튼 + 우측 상단 빼기(칸 비우기)
-		UOverlay* CharacterArea = WidgetTree->ConstructWidget<UOverlay>();
-		if (UOverlaySlot* ButtonSlot = CharacterArea->AddChildToOverlay(CharacterButton))
+		// 장착 무기 (누르면 이 칸 선택). 무기가 있으면 우측 상단에 X (무기만 빼기)
+		USamsaraButton* WeaponButton = MakeImageButton(Weapon ? Weapon->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleSlotClicked);
+		WeaponButton->SetToolTipText(Weapon ? Weapon->DisplayName : FText::GetEmpty());
+		if (UHorizontalBoxSlot* WeaponSlot = Bottom->AddChildToHorizontalBox(MakeSquare(WeaponButton, SmallSize,
+			Weapon ? MakeRemoveButton(SlotIndex, &USamsaraDeckEditWidget::HandleWeaponClear) : nullptr)))
 		{
-			ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
-			ButtonSlot->SetVerticalAlignment(VAlign_Fill);
-		}
-		if (Character)
-		{
-			if (UOverlaySlot* RemoveSlot = CharacterArea->AddChildToOverlay(MakeRemoveButton(SlotIndex, &USamsaraDeckEditWidget::HandleSlotClear)))
-			{
-				RemoveSlot->SetHorizontalAlignment(HAlign_Right);
-				RemoveSlot->SetVerticalAlignment(VAlign_Top);
-				RemoveSlot->SetPadding(FMargin(0.f, 6.f, 6.f, 0.f));
-			}
-		}
-		if (UVerticalBoxSlot* CharacterSlot = Column->AddChildToVerticalBox(CharacterArea))
-		{
-			CharacterSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			WeaponSlot->SetPadding(FMargin(0.f, 0.f, SlotGap, 0.f));
 		}
 
-		// 특성: 캐릭터가 없어도 같은 높이를 차지해 칸 크기가 바뀌지 않게
-		UTextBlock* TraitText = SamsaraUI::MakeText(WidgetTree, Character ? Character->Trait : FText::GetEmpty(), 14, false, MutedText);
-		USizeBox* TraitBox = WidgetTree->ConstructWidget<USizeBox>();
-		TraitBox->SetHeightOverride(24.f);
-		TraitBox->SetContent(TraitText);
-		if (UVerticalBoxSlot* TraitSlot = Column->AddChildToVerticalBox(TraitBox))
+		// 특성(시너지) 아이콘
+		UBorder* TraitBack = WidgetTree->ConstructWidget<UBorder>();
+		TraitBack->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.3f));
+		TraitBack->SetPadding(FMargin(0.f));
+		if (UTexture2D* TraitTexture = Character ? Character->TraitIcon.LoadSynchronous() : nullptr)
 		{
-			TraitSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
-			TraitSlot->SetHorizontalAlignment(HAlign_Center);
+			UImage* TraitImage = WidgetTree->ConstructWidget<UImage>();
+			TraitImage->SetBrushFromTexture(TraitTexture);
+			TraitBack->SetContent(TraitImage);
+			TraitBack->SetToolTipText(Character->Trait);
 		}
-
-		// 장착 무기: 무기 이미지 + 이름, 항상 같은 높이. 무기가 있으면 우측 상단에 빼기(무기만 빼기)
-		const FText WeaponLabel = Weapon ? Weapon->DisplayName : LOCTEXT("NoWeapon", "무기 없음");
-		UTextBlock* WeaponText = SamsaraUI::MakeText(WidgetTree, WeaponLabel, 16, false, Weapon ? FLinearColor::White : MutedText);
-		UHorizontalBox* WeaponRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-		if (UTexture2D* WeaponIcon = Weapon ? Weapon->Icon.LoadSynchronous() : nullptr)
-		{
-			UImage* WeaponPicture = WidgetTree->ConstructWidget<UImage>();
-			WeaponPicture->SetBrushFromTexture(WeaponIcon);
-			WeaponPicture->SetDesiredSizeOverride(FVector2D(32.f, 32.f));
-			if (UHorizontalBoxSlot* IconSlot = WeaponRow->AddChildToHorizontalBox(WeaponPicture))
-			{
-				IconSlot->SetVerticalAlignment(VAlign_Center);
-				IconSlot->SetPadding(FMargin(0.f, 0.f, 6.f, 0.f));
-			}
-		}
-		if (UHorizontalBoxSlot* LabelSlot = WeaponRow->AddChildToHorizontalBox(WeaponText))
-		{
-			LabelSlot->SetVerticalAlignment(VAlign_Center);
-		}
-
-		UBorder* WeaponBox = WidgetTree->ConstructWidget<UBorder>();
-		WeaponBox->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.25f));
-		WeaponBox->SetHorizontalAlignment(HAlign_Center);
-		WeaponBox->SetVerticalAlignment(VAlign_Center);
-		WeaponBox->SetContent(WeaponRow);
-		// 빼기 버튼이 무기 이름을 가리지 않게 오른쪽을 비워 둠
-		WeaponBox->SetPadding(FMargin(4.f, 0.f, Weapon ? 44.f : 4.f, 0.f));
-
-		UOverlay* WeaponArea = WidgetTree->ConstructWidget<UOverlay>();
-		if (UOverlaySlot* BoxSlot = WeaponArea->AddChildToOverlay(WeaponBox))
-		{
-			BoxSlot->SetHorizontalAlignment(HAlign_Fill);
-			BoxSlot->SetVerticalAlignment(VAlign_Fill);
-		}
-		if (Weapon)
-		{
-			if (UOverlaySlot* RemoveSlot = WeaponArea->AddChildToOverlay(MakeRemoveButton(SlotIndex, &USamsaraDeckEditWidget::HandleWeaponClear)))
-			{
-				RemoveSlot->SetHorizontalAlignment(HAlign_Right);
-				RemoveSlot->SetVerticalAlignment(VAlign_Top);
-				RemoveSlot->SetPadding(FMargin(0.f, 2.f, 2.f, 0.f));
-			}
-		}
-
-		USizeBox* WeaponSize = WidgetTree->ConstructWidget<USizeBox>();
-		WeaponSize->SetHeightOverride(44.f);
-		WeaponSize->SetContent(WeaponArea);
-		if (UVerticalBoxSlot* WeaponSlot = Column->AddChildToVerticalBox(WeaponSize))
-		{
-			WeaponSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
-		}
+		Bottom->AddChildToHorizontalBox(MakeSquare(TraitBack, SmallSize, nullptr));
 
 		if (UUniformGridSlot* GridSlot = SlotGrid->AddChildToUniformGrid(Card, SlotIndex / 3, SlotIndex % 3))
 		{
-			GridSlot->SetHorizontalAlignment(HAlign_Fill);
-			GridSlot->SetVerticalAlignment(VAlign_Fill);
+			GridSlot->SetHorizontalAlignment(HAlign_Center);
+			GridSlot->SetVerticalAlignment(VAlign_Center);
 		}
 	}
+}
+
+USamsaraButton* USamsaraDeckEditWidget::MakeImageButton(UTexture2D* Texture, int32 Payload, void (USamsaraDeckEditWidget::*Handler)(int32))
+{
+	USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, FText::GetEmpty(), 12, nullptr, USamsaraButton::StaticClass()));
+	Button->Payload = Payload;
+	Button->SetHighlighted(false);
+	Button->OnClickedWithPayload.BindUObject(this, Handler);
+	FButtonStyle Style = Button->GetStyle();
+	Style.SetNormalPadding(FMargin(0.f));
+	Style.SetPressedPadding(FMargin(0.f));
+	Button->SetStyle(Style);
+	if (Texture)
+	{
+		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+		Picture->SetBrushFromTexture(Texture);
+		Button->SetContent(Picture);
+		if (UButtonSlot* PictureSlot = Cast<UButtonSlot>(Picture->Slot))
+		{
+			PictureSlot->SetPadding(FMargin(2.f));
+			PictureSlot->SetHorizontalAlignment(HAlign_Fill);
+			PictureSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+	}
+	else
+	{
+		// 비어 있으면 어두운 빈 정사각형
+		Button->SetContent(nullptr);
+		Button->SetBackgroundColor(FLinearColor(0.25f, 0.25f, 0.28f));
+	}
+	return Button;
+}
+
+UWidget* USamsaraDeckEditWidget::MakeSquare(UWidget* Content, float Size, UWidget* CornerButton)
+{
+	UOverlay* Stack = WidgetTree->ConstructWidget<UOverlay>();
+	if (UOverlaySlot* ContentSlot = Stack->AddChildToOverlay(Content))
+	{
+		ContentSlot->SetHorizontalAlignment(HAlign_Fill);
+		ContentSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	if (CornerButton)
+	{
+		if (UOverlaySlot* CornerSlot = Stack->AddChildToOverlay(CornerButton))
+		{
+			CornerSlot->SetHorizontalAlignment(HAlign_Right);
+			CornerSlot->SetVerticalAlignment(VAlign_Top);
+			CornerSlot->SetPadding(FMargin(0.f, 3.f, 3.f, 0.f));
+		}
+	}
+	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>();
+	Box->SetWidthOverride(Size);
+	Box->SetHeightOverride(Size);
+	Box->SetContent(Stack);
+	return Box;
 }
 
 void USamsaraDeckEditWidget::RefreshSynergy()
@@ -705,22 +662,21 @@ void USamsaraDeckEditWidget::HandleWeaponClear(int32 SlotIndex)
 	}
 }
 
-USamsaraButton* USamsaraDeckEditWidget::MakeRemoveButton(int32 SlotIndex, void (USamsaraDeckEditWidget::*Handler)(int32))
+UWidget* USamsaraDeckEditWidget::MakeRemoveButton(int32 SlotIndex, void (USamsaraDeckEditWidget::*Handler)(int32))
 {
-	UTextBlock* Label = nullptr;
-	USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Remove", "빼기"), 14, &Label, USamsaraButton::StaticClass()));
-	Button->Payload = SlotIndex;
-	Button->SetBackgroundColor(FLinearColor(0.85f, 0.3f, 0.3f));
-	Button->OnClickedWithPayload.BindUObject(this, Handler);
-	FButtonStyle Style = Button->GetStyle();
-	Style.SetNormalPadding(FMargin(0.f));
-	Style.SetPressedPadding(FMargin(0.f));
-	Button->SetStyle(Style);
-	if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
+	// 작은 정사각형 X 버튼
+	const USamsaraDeckConfig* Config = GetConfig();
+	USamsaraButton* Button = MakeImageButton(Config ? Config->RemoveIcon.LoadSynchronous() : nullptr, SlotIndex, Handler);
+	Button->SetBackgroundColor(FLinearColor(0.85f, 0.25f, 0.25f));
+	if (UButtonSlot* PictureSlot = Button->GetContent() ? Cast<UButtonSlot>(Button->GetContent()->Slot) : nullptr)
 	{
-		LabelSlot->SetPadding(FMargin(10.f, 3.f));
+		PictureSlot->SetPadding(FMargin(0.f));
 	}
-	return Button;
+	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>();
+	Box->SetWidthOverride(RemoveButtonSize);
+	Box->SetHeightOverride(RemoveButtonSize);
+	Box->SetContent(Button);
+	return Box;
 }
 
 void USamsaraDeckEditWidget::HandleCharacterClicked(int32 CharacterIndex)
@@ -735,19 +691,8 @@ void USamsaraDeckEditWidget::HandleCharacterClicked(int32 CharacterIndex)
 	const int32 DeckIndex = GI->GetSelectedDeckIndex();
 	GI->SetSlotCharacter(DeckIndex, SelectedSlot, Config->Characters[CharacterIndex].Id);
 
-	// 다음 빈 칸으로 선택을 옮겨 연달아 편성하기 쉽게
-	if (const FSamsaraDeck* Deck = GI->GetSelectedDeck())
-	{
-		for (int32 Step = 1; Step < Deck->Slots.Num(); ++Step)
-		{
-			const int32 Next = (SelectedSlot + Step) % Deck->Slots.Num();
-			if (Deck->Slots[Next].IsEmpty())
-			{
-				SelectedSlot = Next;
-				break;
-			}
-		}
-	}
+	// 선택한 칸은 그대로 둔다 (바로 무기를 장착할 수 있게)
+
 	ShowHint(LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."));
 	Refresh();
 }
