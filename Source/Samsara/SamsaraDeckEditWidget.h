@@ -37,7 +37,8 @@ private:
 
 	/** 제목 + 정사각형 버튼 6열 묶음을 목록에 추가 */
 	void AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads, const TArray<FText>& Labels,
-		const TArray<TSoftObjectPtr<UTexture2D>>& Icons, const TArray<int32>& Counts, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons);
+		const TArray<TSoftObjectPtr<UTexture2D>>& Icons, const TArray<int32>& Counts, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons,
+		class UTexture2D* TitleIcon = nullptr);
 
 	/** 현재 덱 상태에 맞춰 덱 목록, 칸, 시너지, 리스트 강조를 다시 그린다 */
 	void Refresh();
@@ -75,6 +76,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UUniformGridPanel> SlotGrid;
 	UPROPERTY(Transient) TObjectPtr<UScrollBox> CharacterList;
 	UPROPERTY(Transient) TObjectPtr<UScrollBox> WeaponList;
+	/** 무기 버튼 좌측 상단의 남은 개수 (무기 인덱스 → 글자) */
+	UPROPERTY(Transient) TMap<int32, TObjectPtr<UTextBlock>> WeaponCountTexts;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> HintText;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<USamsaraButton>> CharacterButtons;

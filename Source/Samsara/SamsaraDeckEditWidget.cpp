@@ -187,6 +187,8 @@ void USamsaraDeckEditWidget::BuildLayout()
 
 	if (const USamsaraDeckConfig* Config = GetConfig())
 	{
+		WeaponCountTexts.Reset();
+
 		// 캐릭터: 같은 특성(시너지)끼리 묶는다. 묶음 순서는 캐릭터 목록에 처음 나온 순서.
 		TArray<FString> TraitOrder;
 		TMap<FString, TArray<int32>> TraitMembers;
@@ -210,7 +212,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 				Icons.Add(Config->Characters[Index].Icon);
 			}
 			AddSquareGroup(CharacterList, Config->Characters[Members[0]].Trait, Members, Labels, Icons, TArray<int32>(),
-				&USamsaraDeckEditWidget::HandleCharacterClicked, CharacterButtons);
+				&USamsaraDeckEditWidget::HandleCharacterClicked, CharacterButtons, Config->Characters[Members[0]].TraitIcon.LoadSynchronous());
 		}
 
 		// 장비: 무기 종류별로 묶는다 (도검, 원거리, 둔기, 신기, 방어구 순)
@@ -242,7 +244,8 @@ void USamsaraDeckEditWidget::BuildLayout()
 }
 
 void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads,
-	const TArray<FText>& Labels, const TArray<TSoftObjectPtr<UTexture2D>>& Icons, const TArray<int32>& Counts, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons)
+	const TArray<FText>& Labels, const TArray<TSoftObjectPtr<UTexture2D>>& Icons, const TArray<int32>& Counts, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons,
+	UTexture2D* TitleIcon)
 {
 	constexpr int32 Columns = 6;
 	constexpr float ButtonSize = 64.f;
@@ -252,7 +255,25 @@ void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title
 		FText::Format(LOCTEXT("SquareGroup", "{0}  ({1})"), Title, Payloads.Num()),
 		14, true, FLinearColor(1.f, 0.85f, 0.5f));
 	GroupHeader->SetJustification(ETextJustify::Left);
-	if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(List->AddChild(GroupHeader)))
+
+	// 아이콘이 있으면 제목 왼쪽에 (캐릭터 리스트: 특성 아이콘)
+	UHorizontalBox* HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	if (TitleIcon)
+	{
+		UImage* HeaderIcon = WidgetTree->ConstructWidget<UImage>();
+		HeaderIcon->SetBrushFromTexture(TitleIcon);
+		HeaderIcon->SetDesiredSizeOverride(FVector2D(20.f, 20.f));
+		if (UHorizontalBoxSlot* IconSlot = HeaderRow->AddChildToHorizontalBox(HeaderIcon))
+		{
+			IconSlot->SetVerticalAlignment(VAlign_Center);
+			IconSlot->SetPadding(FMargin(0.f, 0.f, 6.f, 0.f));
+		}
+	}
+	if (UHorizontalBoxSlot* TextSlot = HeaderRow->AddChildToHorizontalBox(GroupHeader))
+	{
+		TextSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(List->AddChild(HeaderRow)))
 	{
 		HeaderSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 4.f));
 	}
@@ -321,6 +342,7 @@ void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title
 			CountText->SetShadowOffset(FVector2D(1.f, 1.f));
 			CountText->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
 			CountText->SetVisibility(ESlateVisibility::HitTestInvisible);
+			WeaponCountTexts.Add(Payloads[Order], CountText);
 			if (UOverlaySlot* CountSlot = Stack->AddChildToOverlay(CountText))
 			{
 				CountSlot->SetHorizontalAlignment(HAlign_Left);
@@ -601,7 +623,15 @@ void USamsaraDeckEditWidget::RefreshLists()
 		}
 		const FSamsaraWeaponDef& Weapon = Config->Weapons[Button->Payload];
 		Button->SetHighlighted(Selected && !Selected->WeaponId.IsNone() && Weapon.Id == Selected->WeaponId);
-		const bool bCanEquip = !SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon);
+		// 무기 개수 제한 (이 덱 안에서만 센다): 남은 개수를 표시하고, 다 쓰면 비활성
+		const int32 Remaining = Weapon.Count - USamsaraDeckConfig::CountEquipped(*Deck, Weapon.Id);
+		const bool bSelectedHasIt = Selected && Selected->WeaponId == Weapon.Id;
+		if (const TObjectPtr<UTextBlock>* CountText = WeaponCountTexts.Find(Button->Payload))
+		{
+			(*CountText)->SetText(FText::AsNumber(FMath::Max(Remaining, 0)));
+			(*CountText)->SetColorAndOpacity(Remaining > 0 ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.4f));
+		}
+		const bool bCanEquip = (!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon)) && (Remaining > 0 || bSelectedHasIt);
 		Button->SetIsEnabled(bCanEquip);
 		Button->SetRenderOpacity(bCanEquip ? 1.f : 0.35f);
 	}
@@ -718,6 +748,12 @@ void USamsaraDeckEditWidget::HandleWeaponClicked(int32 WeaponIndex)
 	if (Character && !USamsaraDeckConfig::CanEquip(*Character, Weapon))
 	{
 		ShowHint(FText::Format(LOCTEXT("CannotEquip", "{0}은(는) {1}을(를) 장착할 수 없습니다."), Character->DisplayName, USamsaraDeckConfig::GetWeaponTypeName(Weapon.Type)));
+		return;
+	}
+
+	if (USamsaraDeckConfig::CountEquipped(*Deck, Weapon.Id, SelectedSlot) >= Weapon.Count)
+	{
+		ShowHint(FText::Format(LOCTEXT("NoSpareWeapon", "이 덱에 남은 {0}이(가) 없습니다."), Weapon.DisplayName));
 		return;
 	}
 

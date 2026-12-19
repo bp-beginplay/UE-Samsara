@@ -27,3 +27,16 @@ FText USamsaraDeckConfig::GetWeaponTypeName(ESamsaraWeaponType Type)
 {
 	return StaticEnum<ESamsaraWeaponType>()->GetDisplayNameTextByValue(static_cast<int64>(Type));
 }
+
+int32 USamsaraDeckConfig::CountEquipped(const FSamsaraDeck& Deck, FName WeaponId, int32 ExceptSlot)
+{
+	int32 Used = 0;
+	for (int32 Index = 0; Index < Deck.Slots.Num(); ++Index)
+	{
+		if (Index != ExceptSlot && !WeaponId.IsNone() && Deck.Slots[Index].WeaponId == WeaponId)
+		{
+			++Used;
+		}
+	}
+	return Used;
+}

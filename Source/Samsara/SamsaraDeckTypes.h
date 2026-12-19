@@ -131,6 +131,9 @@ public:
 	/** 캐릭터가 그 무기를 장착할 수 있는지 */
 	static bool CanEquip(const FSamsaraCharacterDef& Character, const FSamsaraWeaponDef& Weapon);
 	static FText GetWeaponTypeName(ESamsaraWeaponType Type);
+
+	/** 한 덱 안에서 그 무기를 장착한 칸 수 (ExceptSlot 칸은 빼고 센다) */
+	static int32 CountEquipped(const struct FSamsaraDeck& Deck, FName WeaponId, int32 ExceptSlot = INDEX_NONE);
 };
 
 /** 덱의 한 칸: 캐릭터 + 장착 무기 */

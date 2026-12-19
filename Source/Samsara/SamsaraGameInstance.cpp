@@ -51,14 +51,20 @@ void USamsaraGameInstance::LoadDecks()
 	{
 		Deck.Slots.SetNum(MaxDeckSize);
 
-		// 저장 뒤 설정이 바뀌어 없어졌거나 장착할 수 없게 된 무기는 벗긴다
+		// 저장 뒤 설정이 바뀌어 없어졌거나 장착할 수 없게 된 무기, 가진 개수를 넘는 무기는 벗긴다
+		TMap<FName, int32> Used;
 		for (FSamsaraDeckSlot& Slot : Deck.Slots)
 		{
 			const FSamsaraCharacterDef* Character = Config ? Config->FindCharacter(Slot.CharacterId) : nullptr;
 			const FSamsaraWeaponDef* Weapon = Config ? Config->FindWeapon(Slot.WeaponId) : nullptr;
-			if (Config && !Slot.WeaponId.IsNone() && (!Character || !Weapon || !USamsaraDeckConfig::CanEquip(*Character, *Weapon)))
+			if (Config && !Slot.WeaponId.IsNone() && (!Character || !Weapon || !USamsaraDeckConfig::CanEquip(*Character, *Weapon)
+				|| Used.FindRef(Slot.WeaponId) >= Weapon->Count))
 			{
 				Slot.WeaponId = NAME_None;
+			}
+			if (!Slot.WeaponId.IsNone())
+			{
+				++Used.FindOrAdd(Slot.WeaponId);
 			}
 		}
 	}
@@ -158,7 +164,10 @@ void USamsaraGameInstance::SetSlotWeapon(int32 DeckIndex, int32 SlotIndex, FName
 	const USamsaraDeckConfig* Config = GetDeckConfig();
 	const FSamsaraCharacterDef* Character = (Config && Slot) ? Config->FindCharacter(Slot->CharacterId) : nullptr;
 	const FSamsaraWeaponDef* Weapon = Config ? Config->FindWeapon(WeaponId) : nullptr;
-	if (Slot && Character && Weapon && USamsaraDeckConfig::CanEquip(*Character, *Weapon))
+	// 무기 개수 제한: 한 덱 안에서 장착 개수가 가진 개수를 넘을 수 없다 (덱마다 따로 센다)
+	const FSamsaraDeck* Deck = Decks.IsValidIndex(DeckIndex) ? &Decks[DeckIndex] : nullptr;
+	const bool bHasSpare = Deck && Weapon && USamsaraDeckConfig::CountEquipped(*Deck, WeaponId, SlotIndex) < Weapon->Count;
+	if (Slot && Character && Weapon && bHasSpare && USamsaraDeckConfig::CanEquip(*Character, *Weapon))
 	{
 		Slot->WeaponId = WeaponId;
 		NotifyChanged();
