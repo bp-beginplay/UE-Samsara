@@ -311,6 +311,8 @@ void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title
 		USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Labels[Order], 12, &Label, USamsaraButton::StaticClass()));
 		Button->Payload = Payloads[Order];
 		Button->OnClickedWithPayload.BindUObject(this, Handler);
+		Button->OnHoveredWithPayload.BindUObject(this, List == CharacterList ? &USamsaraDeckEditWidget::HandleCharacterHovered : &USamsaraDeckEditWidget::HandleWeaponHovered);
+		Button->OnUnhoveredWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleListUnhovered);
 		Button->SetToolTipText(Labels[Order]);
 		if (UTexture2D* Texture = Icons.IsValidIndex(Order) ? Icons[Order].LoadSynchronous() : nullptr)
 		{
@@ -413,8 +415,19 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		}
 	};
 
-	const FSamsaraDeckSlot* Selected = (Deck && Deck->Slots.IsValidIndex(SelectedSlot)) ? &Deck->Slots[SelectedSlot] : nullptr;
-	const FSamsaraCharacterDef* Character = (Config && Selected) ? Config->FindCharacter(Selected->CharacterId) : nullptr;
+	// 장비 리스트 호버 중이면 무기 설명
+	if (Config && Deck && Config->Weapons.IsValidIndex(HoveredWeapon))
+	{
+		const FSamsaraWeaponDef& HoverWeapon = Config->Weapons[HoveredWeapon];
+		ShowWeaponInfo(HoverWeapon, HoverWeapon.Count - USamsaraDeckConfig::CountEquipped(*Deck, HoverWeapon.Id));
+		return;
+	}
+
+	// 캐릭터 리스트 호버 중이면 그 캐릭터(무기 없이), 아니면 선택한 칸의 캐릭터
+	const bool bHoverCharacter = Config && Config->Characters.IsValidIndex(HoveredCharacter);
+	const FSamsaraDeckSlot* Selected = (!bHoverCharacter && Deck && Deck->Slots.IsValidIndex(SelectedSlot)) ? &Deck->Slots[SelectedSlot] : nullptr;
+	const FSamsaraCharacterDef* Character = bHoverCharacter ? &Config->Characters[HoveredCharacter]
+		: ((Config && Selected) ? Config->FindCharacter(Selected->CharacterId) : nullptr);
 	if (!Character)
 	{
 		UTextBlock* Empty = SamsaraUI::MakeText(WidgetTree, LOCTEXT("InfoEmpty", "캐릭터가 있는 칸을 고르면 설명과 스탯이 나옵니다."), 18, false, MutedText);
@@ -469,7 +482,7 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	AddRow(WeaponType, 2.f);
 
 	// 장착 무기
-	const FSamsaraWeaponDef* Weapon = Config->FindWeapon(Selected->WeaponId);
+	const FSamsaraWeaponDef* Weapon = Selected ? Config->FindWeapon(Selected->WeaponId) : nullptr;
 	UTextBlock* Equipped = SamsaraUI::MakeText(WidgetTree,
 		Weapon ? FText::Format(LOCTEXT("InfoEquipped", "장착: {0}"), Weapon->DisplayName) : LOCTEXT("InfoNoWeapon", "장착: 없음"),
 		18, false, Weapon ? FLinearColor::White : MutedText);
@@ -526,6 +539,108 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		AddRow(Row, bFirst ? 16.f : 6.f);
 		bFirst = false;
 	}
+}
+
+void USamsaraDeckEditWidget::ShowWeaponInfo(const FSamsaraWeaponDef& Weapon, int32 Remaining)
+{
+	auto AddRow = [this](UWidget* Widget, float Top)
+	{
+		if (UScrollBoxSlot* RowSlot = Cast<UScrollBoxSlot>(CharacterInfo->AddChild(Widget)))
+		{
+			RowSlot->SetPadding(FMargin(0.f, Top, 0.f, 0.f));
+			RowSlot->SetHorizontalAlignment(HAlign_Fill);
+		}
+	};
+
+	// 이미지 (정사각형)
+	if (UTexture2D* Texture = Weapon.Icon.LoadSynchronous())
+	{
+		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+		Picture->SetBrushFromTexture(Texture);
+		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+		Square->SetWidthOverride(220.f);
+		Square->SetHeightOverride(220.f);
+		Square->SetContent(Picture);
+		if (UScrollBoxSlot* PictureSlot = Cast<UScrollBoxSlot>(CharacterInfo->AddChild(Square)))
+		{
+			PictureSlot->SetHorizontalAlignment(HAlign_Center);
+		}
+	}
+
+	UTextBlock* Name = SamsaraUI::MakeText(WidgetTree, Weapon.DisplayName, 26, true);
+	Name->SetJustification(ETextJustify::Left);
+	AddRow(Name, 8.f);
+
+	UTextBlock* Type = SamsaraUI::MakeText(WidgetTree,
+		FText::Format(LOCTEXT("WeaponInfoType", "종류: {0}"), USamsaraDeckConfig::GetWeaponTypeName(Weapon.Type)), 18, false, MutedText);
+	Type->SetJustification(ETextJustify::Left);
+	AddRow(Type, 4.f);
+
+	UTextBlock* Count = SamsaraUI::MakeText(WidgetTree,
+		FText::Format(LOCTEXT("WeaponInfoCount", "이 덱에서 남은 개수: {0} / {1}"), FMath::Max(Remaining, 0), Weapon.Count), 18, false,
+		Remaining > 0 ? MutedText : FLinearColor(1.f, 0.45f, 0.4f));
+	Count->SetJustification(ETextJustify::Left);
+	AddRow(Count, 2.f);
+
+	if (!Weapon.Description.IsEmpty())
+	{
+		UTextBlock* Description = SamsaraUI::MakeText(WidgetTree, Weapon.Description, 17, false);
+		Description->SetAutoWrapText(true);
+		Description->SetJustification(ETextJustify::Left);
+		AddRow(Description, 10.f);
+	}
+
+	// 장착하면 바뀌는 스탯
+	UTextBlock* Header = SamsaraUI::MakeText(WidgetTree, LOCTEXT("WeaponInfoBonus", "장착하면"), 18, true, MutedText);
+	Header->SetJustification(ETextJustify::Left);
+	AddRow(Header, 16.f);
+	struct FBonusLine { FText Name; int32 Bonus; };
+	const FBonusLine Bonuses[] = {
+		{ LOCTEXT("StatHealth", "체력"), Weapon.BonusHealth },
+		{ LOCTEXT("StatAttack", "공격력"), Weapon.BonusAttack },
+		{ LOCTEXT("StatDefense", "방어력"), Weapon.BonusDefense },
+		{ LOCTEXT("StatSpeed", "속도"), Weapon.BonusSpeed },
+	};
+	for (const FBonusLine& Line : Bonuses)
+	{
+		UBorder* Row = WidgetTree->ConstructWidget<UBorder>();
+		Row->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
+		Row->SetPadding(FMargin(12.f, 7.f));
+		UHorizontalBox* Box = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Row->SetContent(Box);
+		if (UHorizontalBoxSlot* LabelSlot = Box->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Line.Name, 20, false, MutedText)))
+		{
+			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			LabelSlot->SetHorizontalAlignment(HAlign_Left);
+		}
+		const FText Value = Line.Bonus == 0 ? FText::FromString(TEXT("-"))
+			: FText::Format(LOCTEXT("BonusValue", "{0}{1}"), FText::FromString(Line.Bonus > 0 ? TEXT("+") : TEXT("")), FText::AsNumber(Line.Bonus));
+		Box->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Value, 20, true,
+			Line.Bonus > 0 ? FLinearColor(0.4f, 0.9f, 0.45f) : (Line.Bonus < 0 ? FLinearColor(1.f, 0.45f, 0.4f) : MutedText)));
+		AddRow(Row, 6.f);
+	}
+}
+
+void USamsaraDeckEditWidget::HandleCharacterHovered(int32 CharacterIndex)
+{
+	HoveredCharacter = CharacterIndex;
+	HoveredWeapon = INDEX_NONE;
+	RefreshCharacterInfo();
+}
+
+void USamsaraDeckEditWidget::HandleWeaponHovered(int32 WeaponIndex)
+{
+	HoveredWeapon = WeaponIndex;
+	HoveredCharacter = INDEX_NONE;
+	RefreshCharacterInfo();
+}
+
+void USamsaraDeckEditWidget::HandleListUnhovered(int32 /*Unused*/)
+{
+	// 리스트에서 마우스가 나가면 선택한 칸의 캐릭터로 돌아간다
+	HoveredCharacter = INDEX_NONE;
+	HoveredWeapon = INDEX_NONE;
+	RefreshCharacterInfo();
 }
 
 FText USamsaraDeckEditWidget::MakeWeaponTooltip(const FSamsaraWeaponDef& Weapon)
@@ -779,8 +894,8 @@ void USamsaraDeckEditWidget::RefreshLists()
 		const bool bInDeck = Deck->Slots.ContainsByPredicate([Id](const FSamsaraDeckSlot& S) { return S.CharacterId == Id; });
 		Button->SetHighlighted(bInDeck);
 		// 이미 덱에 들어간 캐릭터는 다시 고를 수 없게 비활성
+		// (버튼은 켜 둬야 마우스를 올렸을 때 설명이 나온다. 누르는 것은 HandleCharacterClicked에서 막는다)
 		const bool bCanPick = !bInDeck || Config->bAllowDuplicateCharacters;
-		Button->SetIsEnabled(bCanPick);
 		Button->SetRenderOpacity(bCanPick ? 1.f : 0.35f);
 	}
 
@@ -803,8 +918,8 @@ void USamsaraDeckEditWidget::RefreshLists()
 			(*CountText)->SetText(FText::AsNumber(FMath::Max(Remaining, 0)));
 			(*CountText)->SetColorAndOpacity(Remaining > 0 ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.4f));
 		}
+		// 버튼은 켜 둔다 (호버 설명용). 장착 가능 여부는 HandleWeaponClicked에서 확인
 		const bool bCanEquip = (!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon)) && (Remaining > 0 || bSelectedHasIt);
-		Button->SetIsEnabled(bCanEquip);
 		Button->SetRenderOpacity(bCanEquip ? 1.f : 0.35f);
 	}
 }
@@ -892,7 +1007,14 @@ void USamsaraDeckEditWidget::HandleCharacterClicked(int32 CharacterIndex)
 	}
 
 	const int32 DeckIndex = GI->GetSelectedDeckIndex();
-	GI->SetSlotCharacter(DeckIndex, SelectedSlot, Config->Characters[CharacterIndex].Id);
+	const FName CharacterId = Config->Characters[CharacterIndex].Id;
+	const FSamsaraDeck* Deck = GI->GetSelectedDeck();
+	if (Deck && !Config->bAllowDuplicateCharacters && Deck->Slots.ContainsByPredicate([CharacterId](const FSamsaraDeckSlot& S) { return S.CharacterId == CharacterId; }))
+	{
+		ShowHint(FText::Format(LOCTEXT("AlreadyInDeck", "{0}은(는) 이미 덱에 있습니다."), Config->Characters[CharacterIndex].DisplayName));
+		return;
+	}
+	GI->SetSlotCharacter(DeckIndex, SelectedSlot, CharacterId);
 
 	// 선택한 칸은 그대로 둔다 (바로 무기를 장착할 수 있게)
 
