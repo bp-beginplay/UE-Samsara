@@ -98,6 +98,19 @@ struct FSamsaraWeaponDef
 	/** 장비 리스트 버튼에 쓰는 이미지 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TSoftObjectPtr<UTexture2D> Icon;
+
+	/** 장착하면 캐릭터 스탯에 더해지는 값 (임시, 음수면 깎임) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 BonusHealth = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 BonusAttack = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 BonusDefense = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 BonusSpeed = 0;
 };
 
 /** 시너지 단계 (롤토체스처럼 동, 은, 금) */

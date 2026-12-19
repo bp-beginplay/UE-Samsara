@@ -48,6 +48,7 @@ private:
 	void RefreshLists();
 	/** 왼쪽 패널: 선택한 칸 캐릭터의 설명과 스탯 */
 	void RefreshCharacterInfo();
+	static FText MakeWeaponTooltip(const struct FSamsaraWeaponDef& Weapon);
 	void ShowHint(const FText& Message);
 
 	void HandleDeckClicked(int32 DeckIndex);

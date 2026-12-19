@@ -243,7 +243,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 				if (Config->Weapons[Index].Type == Type)
 				{
 					Members.Add(Index);
-					Labels.Add(Config->Weapons[Index].DisplayName);
+					Labels.Add(MakeWeaponTooltip(Config->Weapons[Index]));
 					Icons.Add(Config->Weapons[Index].Icon);
 					Counts.Add(Config->Weapons[Index].Count);
 				}
@@ -468,6 +468,14 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	WeaponType->SetJustification(ETextJustify::Left);
 	AddRow(WeaponType, 2.f);
 
+	// 장착 무기
+	const FSamsaraWeaponDef* Weapon = Config->FindWeapon(Selected->WeaponId);
+	UTextBlock* Equipped = SamsaraUI::MakeText(WidgetTree,
+		Weapon ? FText::Format(LOCTEXT("InfoEquipped", "장착: {0}"), Weapon->DisplayName) : LOCTEXT("InfoNoWeapon", "장착: 없음"),
+		18, false, Weapon ? FLinearColor::White : MutedText);
+	Equipped->SetJustification(ETextJustify::Left);
+	AddRow(Equipped, 2.f);
+
 	// 설명 (있을 때만)
 	if (!Character->Description.IsEmpty())
 	{
@@ -477,31 +485,66 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		AddRow(Description, 10.f);
 	}
 
-	// 스탯: 이름은 왼쪽, 값은 오른쪽
-	const TPair<FText, int32> Stats[] = {
-		{ LOCTEXT("StatHealth", "체력"), Character->Health },
-		{ LOCTEXT("StatAttack", "공격력"), Character->Attack },
-		{ LOCTEXT("StatDefense", "방어력"), Character->Defense },
-		{ LOCTEXT("StatSpeed", "속도"), Character->Speed },
+	// 스탯: 이름은 왼쪽, 오른쪽에 최종 값(캐릭터 + 무기)과 무기로 바뀐 만큼
+	struct FStatLine { FText Name; int32 Base; int32 Bonus; };
+	const FStatLine Stats[] = {
+		{ LOCTEXT("StatHealth", "체력"), Character->Health, Weapon ? Weapon->BonusHealth : 0 },
+		{ LOCTEXT("StatAttack", "공격력"), Character->Attack, Weapon ? Weapon->BonusAttack : 0 },
+		{ LOCTEXT("StatDefense", "방어력"), Character->Defense, Weapon ? Weapon->BonusDefense : 0 },
+		{ LOCTEXT("StatSpeed", "속도"), Character->Speed, Weapon ? Weapon->BonusSpeed : 0 },
 	};
 	bool bFirst = true;
-	for (const TPair<FText, int32>& Stat : Stats)
+	for (const FStatLine& Stat : Stats)
 	{
 		UBorder* Row = WidgetTree->ConstructWidget<UBorder>();
 		Row->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
 		Row->SetPadding(FMargin(12.f, 7.f));
 		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Row->SetContent(Line);
-		UTextBlock* Label = SamsaraUI::MakeText(WidgetTree, Stat.Key, 20, false, MutedText);
+		UTextBlock* Label = SamsaraUI::MakeText(WidgetTree, Stat.Name, 20, false, MutedText);
 		if (UHorizontalBoxSlot* LabelSlot = Line->AddChildToHorizontalBox(Label))
 		{
 			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			LabelSlot->SetHorizontalAlignment(HAlign_Left);
 		}
-		Line->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Value), 20, true));
+		if (Stat.Bonus != 0)
+		{
+			// 무기로 오른 값은 초록, 내린 값은 빨강
+			const FText BonusText = FText::Format(LOCTEXT("StatBonus", "{0}{1}"), FText::FromString(Stat.Bonus > 0 ? TEXT("+") : TEXT("")), FText::AsNumber(Stat.Bonus));
+			UTextBlock* Bonus = SamsaraUI::MakeText(WidgetTree, BonusText, 16, true, Stat.Bonus > 0 ? FLinearColor(0.4f, 0.9f, 0.45f) : FLinearColor(1.f, 0.45f, 0.4f));
+			if (UHorizontalBoxSlot* BonusSlot = Line->AddChildToHorizontalBox(Bonus))
+			{
+				BonusSlot->SetVerticalAlignment(VAlign_Center);
+				BonusSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
+			}
+		}
+		UTextBlock* Value = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Base + Stat.Bonus), 20, true,
+			Stat.Bonus > 0 ? FLinearColor(0.4f, 0.9f, 0.45f) : (Stat.Bonus < 0 ? FLinearColor(1.f, 0.45f, 0.4f) : FLinearColor::White));
+		if (UHorizontalBoxSlot* ValueSlot = Line->AddChildToHorizontalBox(Value))
+		{
+			ValueSlot->SetVerticalAlignment(VAlign_Center);
+		}
 		AddRow(Row, bFirst ? 16.f : 6.f);
 		bFirst = false;
 	}
+}
+
+FText USamsaraDeckEditWidget::MakeWeaponTooltip(const FSamsaraWeaponDef& Weapon)
+{
+	// 무기 이름 + 스탯 변화 (예: "도검 1  공격력 +5")
+	FString Text = Weapon.DisplayName.ToString();
+	auto Append = [&Text](const TCHAR* Name, int32 Bonus)
+	{
+		if (Bonus != 0)
+		{
+			Text += FString::Printf(TEXT("  %s %s%d"), Name, Bonus > 0 ? TEXT("+") : TEXT(""), Bonus);
+		}
+	};
+	Append(TEXT("체력"), Weapon.BonusHealth);
+	Append(TEXT("공격력"), Weapon.BonusAttack);
+	Append(TEXT("방어력"), Weapon.BonusDefense);
+	Append(TEXT("속도"), Weapon.BonusSpeed);
+	return FText::FromString(Text);
 }
 
 void USamsaraDeckEditWidget::RefreshDeckList()
