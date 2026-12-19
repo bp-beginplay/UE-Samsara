@@ -1,0 +1,110 @@
+﻿#include "SamsaraLobbyWidget.h"
+#include "SamsaraUIStyle.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "TimerManager.h"
+
+#define LOCTEXT_NAMESPACE "SamsaraLobby"
+
+TSharedRef<SWidget> USamsaraLobbyWidget::RebuildWidget()
+{
+	if (!WidgetTree)
+	{
+		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
+	}
+	if (!WidgetTree->RootWidget)
+	{
+		SetIsFocusable(true); // UIOnly 입력 모드에서 포커스를 받을 수 있게
+		BuildLayout();
+	}
+	return Super::RebuildWidget();
+}
+
+void USamsaraLobbyWidget::BuildLayout()
+{
+	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+	WidgetTree->RootWidget = Root;
+
+	// 우측 세로 버튼 묶음
+	UVerticalBox* Buttons = WidgetTree->ConstructWidget<UVerticalBox>();
+	if (UCanvasPanelSlot* ButtonsSlot = Root->AddChildToCanvas(Buttons))
+	{
+		ButtonsSlot->SetAnchors(FAnchors(0.85f, 0.6f));
+		ButtonsSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		ButtonsSlot->SetAutoSize(true);
+	}
+
+	auto AddButton = [this, Buttons](const FText& Label) -> UButton*
+	{
+		UButton* Button = SamsaraUI::MakeButton(WidgetTree, Label, 24);
+		if (UVerticalBoxSlot* ButtonSlot = Buttons->AddChildToVerticalBox(Button))
+		{
+			ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
+			ButtonSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 20.f));
+		}
+		return Button;
+	};
+
+	// AddDynamic 은 함수 이름을 문자열로 기록하므로 멤버 함수를 직접 적어야 한다.
+	AddButton(LOCTEXT("Deck", "덱 편성"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleDeckClicked);
+	AddButton(LOCTEXT("PvP", "PvP"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandlePvPClicked);
+	AddButton(LOCTEXT("Quit", "게임종료"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleQuitClicked);
+
+	// 상단 가운데 안내 문구 (미구현 기능 안내용)
+	NoticeText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 22, true, FLinearColor(1.f, 0.85f, 0.4f));
+	NoticeText->SetVisibility(ESlateVisibility::Collapsed);
+	if (UCanvasPanelSlot* NoticeSlot = Root->AddChildToCanvas(NoticeText))
+	{
+		NoticeSlot->SetAnchors(FAnchors(0.5f, 0.1f));
+		NoticeSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		NoticeSlot->SetAutoSize(true);
+	}
+}
+
+void USamsaraLobbyWidget::ShowNotice(const FText& Message)
+{
+	if (!NoticeText)
+	{
+		return;
+	}
+	NoticeText->SetText(Message);
+	NoticeText->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(NoticeTimer, FTimerDelegate::CreateUObject(this, &USamsaraLobbyWidget::HideNotice), 2.f, false);
+	}
+}
+
+void USamsaraLobbyWidget::HideNotice()
+{
+	if (NoticeText)
+	{
+		NoticeText->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void USamsaraLobbyWidget::HandleDeckClicked()
+{
+	// TODO: 덱 편성 UI (기획서 '덱 편성' 항목) - 이번 범위에서는 미구현
+	ShowNotice(LOCTEXT("DeckNotReady", "덱 편성은 아직 준비 중입니다."));
+}
+
+void USamsaraLobbyWidget::HandlePvPClicked()
+{
+	// TODO: 매칭 (랜덤 매칭, 방 만들기, 친구 초대, 방에 들어가기) - 이번 범위에서는 미구현
+	ShowNotice(LOCTEXT("PvPNotReady", "PvP는 아직 준비 중입니다."));
+}
+
+void USamsaraLobbyWidget::HandleQuitClicked()
+{
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
+}
+
+#undef LOCTEXT_NAMESPACE

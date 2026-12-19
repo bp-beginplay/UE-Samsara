@@ -1,0 +1,19 @@
+﻿// Samsara - C++로 만드는 UI 위젯들이 공유하는 간단한 스타일 도우미
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UButton;
+class UTextBlock;
+class UWidgetTree;
+
+namespace SamsaraUI
+{
+	/** 텍스트 블록 생성 */
+	UTextBlock* MakeText(UWidgetTree* Tree, const FText& Text, int32 Size, bool bBold = false,
+		const FLinearColor& Color = FLinearColor::White);
+
+	/** 라벨이 붙은 버튼 생성. 라벨 텍스트 블록은 OutLabel 로 돌려준다. */
+	UButton* MakeButton(UWidgetTree* Tree, const FText& Label, int32 FontSize, UTextBlock** OutLabel = nullptr);
+}
