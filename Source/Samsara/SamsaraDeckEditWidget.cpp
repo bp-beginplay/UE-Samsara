@@ -7,6 +7,8 @@
 #include "Components/ButtonSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Engine/Texture2D.h"
 #include "Components/ScaleBox.h"
 #include "Components/CanvasPanel.h"
@@ -138,7 +140,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	}
 
 	// 좌측: 덱 버튼, 덱 추가
-	DeckList = AddPanel(Root, LOCTEXT("Decks", "덱"), FAnchors(0.03f, 0.12f, 0.16f, 0.92f));
+	DeckList = AddPanel(Root, LOCTEXT("Decks", "덱"), FAnchors(0.03f, 0.12f, 0.13f, 0.92f));
 
 	// 가운데 상단: 시너지
 	UBorder* SynergyPanel = WidgetTree->ConstructWidget<UBorder>();
@@ -148,7 +150,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	SynergyPanel->SetVerticalAlignment(VAlign_Center);
 	if (UCanvasPanelSlot* SynergySlot = Root->AddChildToCanvas(SynergyPanel))
 	{
-		SynergySlot->SetAnchors(FAnchors(0.18f, 0.12f, 0.70f, 0.22f));
+		SynergySlot->SetAnchors(FAnchors(0.15f, 0.12f, 0.57f, 0.22f));
 		SynergySlot->SetOffsets(FMargin(0.f));
 	}
 	SynergyBox = WidgetTree->ConstructWidget<UWrapBox>();
@@ -161,7 +163,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	SlotPanel->SetPadding(FMargin(12.f));
 	if (UCanvasPanelSlot* SlotPanelSlot = Root->AddChildToCanvas(SlotPanel))
 	{
-		SlotPanelSlot->SetAnchors(FAnchors(0.18f, 0.24f, 0.70f, 0.86f));
+		SlotPanelSlot->SetAnchors(FAnchors(0.15f, 0.24f, 0.57f, 0.86f));
 		SlotPanelSlot->SetOffsets(FMargin(0.f));
 	}
 	SlotGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
@@ -172,14 +174,14 @@ void USamsaraDeckEditWidget::BuildLayout()
 	HintText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText);
 	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(HintText))
 	{
-		HintSlot->SetAnchors(FAnchors(0.44f, 0.89f));
+		HintSlot->SetAnchors(FAnchors(0.36f, 0.89f));
 		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		HintSlot->SetAutoSize(true);
 	}
 
 	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
-	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.72f, 0.12f, 0.97f, 0.51f));
-	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.72f, 0.53f, 0.97f, 0.92f));
+	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.59f, 0.12f, 0.97f, 0.51f));
+	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.59f, 0.53f, 0.97f, 0.92f));
 
 	if (const USamsaraDeckConfig* Config = GetConfig())
 	{
@@ -205,7 +207,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 				Labels.Add(Config->Characters[Index].DisplayName);
 				Icons.Add(Config->Characters[Index].Icon);
 			}
-			AddSquareGroup(CharacterList, Config->Characters[Members[0]].Trait, Members, Labels, Icons,
+			AddSquareGroup(CharacterList, Config->Characters[Members[0]].Trait, Members, Labels, Icons, TArray<int32>(),
 				&USamsaraDeckEditWidget::HandleCharacterClicked, CharacterButtons);
 		}
 
@@ -217,6 +219,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 			TArray<int32> Members;
 			TArray<FText> Labels;
 			TArray<TSoftObjectPtr<UTexture2D>> Icons;
+			TArray<int32> Counts;
 			for (int32 Index = 0; Index < Config->Weapons.Num(); ++Index)
 			{
 				if (Config->Weapons[Index].Type == Type)
@@ -224,11 +227,12 @@ void USamsaraDeckEditWidget::BuildLayout()
 					Members.Add(Index);
 					Labels.Add(Config->Weapons[Index].DisplayName);
 					Icons.Add(Config->Weapons[Index].Icon);
+					Counts.Add(Config->Weapons[Index].Count);
 				}
 			}
 			if (!Members.IsEmpty())
 			{
-				AddSquareGroup(WeaponList, USamsaraDeckConfig::GetWeaponTypeName(Type), Members, Labels, Icons,
+				AddSquareGroup(WeaponList, USamsaraDeckConfig::GetWeaponTypeName(Type), Members, Labels, Icons, Counts,
 					&USamsaraDeckEditWidget::HandleWeaponClicked, WeaponButtons);
 			}
 		}
@@ -236,7 +240,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 }
 
 void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads,
-	const TArray<FText>& Labels, const TArray<TSoftObjectPtr<UTexture2D>>& Icons, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons)
+	const TArray<FText>& Labels, const TArray<TSoftObjectPtr<UTexture2D>>& Icons, const TArray<int32>& Counts, void (USamsaraDeckEditWidget::*Handler)(int32), TArray<TObjectPtr<USamsaraButton>>& OutButtons)
 {
 	constexpr int32 Columns = 6;
 	constexpr float ButtonSize = 64.f;
@@ -302,7 +306,31 @@ void USamsaraDeckEditWidget::AddSquareGroup(UScrollBox* List, const FText& Title
 		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
 		Square->SetWidthOverride(ButtonSize);
 		Square->SetHeightOverride(ButtonSize);
-		Square->SetContent(Button);
+		if (Counts.IsValidIndex(Order))
+		{
+			// 버튼 좌측 상단에 개수를 겹쳐 표시 (클릭은 버튼으로 통과)
+			UOverlay* Stack = WidgetTree->ConstructWidget<UOverlay>();
+			if (UOverlaySlot* ButtonSlot = Stack->AddChildToOverlay(Button))
+			{
+				ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
+				ButtonSlot->SetVerticalAlignment(VAlign_Fill);
+			}
+			UTextBlock* CountText = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Counts[Order]), 14, true, FLinearColor::White);
+			CountText->SetShadowOffset(FVector2D(1.f, 1.f));
+			CountText->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			CountText->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (UOverlaySlot* CountSlot = Stack->AddChildToOverlay(CountText))
+			{
+				CountSlot->SetHorizontalAlignment(HAlign_Left);
+				CountSlot->SetVerticalAlignment(VAlign_Top);
+				CountSlot->SetPadding(FMargin(6.f, 3.f, 0.f, 0.f));
+			}
+			Square->SetContent(Stack);
+		}
+		else
+		{
+			Square->SetContent(Button);
+		}
 
 		Grid->AddChildToUniformGrid(Square, Order / Columns, Order % Columns);
 		OutButtons.Add(Button);

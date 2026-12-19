@@ -70,6 +70,10 @@ struct FSamsaraWeaponDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	ESamsaraWeaponType Type = ESamsaraWeaponType::Blade;
 
+	/** 가지고 있는 개수 (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	int32 Count = 1;
+
 	/** 장비 리스트 버튼에 쓰는 이미지 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TSoftObjectPtr<UTexture2D> Icon;
