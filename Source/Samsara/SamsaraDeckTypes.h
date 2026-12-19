@@ -45,9 +45,9 @@ struct FSamsaraCharacterDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UAnimationAsset> IdleAnimation;
 
-	/** 이 캐릭터가 장착할 수 있는 무기 종류 */
+	/** 이 캐릭터가 장착할 수 있는 무기 종류 (캐릭터마다 하나) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
-	TArray<ESamsaraWeaponType> AllowedWeaponTypes;
+	ESamsaraWeaponType WeaponType = ESamsaraWeaponType::Blade;
 };
 
 /** 장착 가능한 무기 1종 */

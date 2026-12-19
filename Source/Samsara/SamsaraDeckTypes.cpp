@@ -1,4 +1,4 @@
-#include "SamsaraDeckTypes.h"
+﻿#include "SamsaraDeckTypes.h"
 
 const FSamsaraCharacterDef* USamsaraDeckConfig::FindCharacter(FName Id) const
 {
@@ -20,7 +20,7 @@ ESamsaraSynergyTier USamsaraDeckConfig::GetTier(int32 Count) const
 
 bool USamsaraDeckConfig::CanEquip(const FSamsaraCharacterDef& Character, const FSamsaraWeaponDef& Weapon)
 {
-	return Character.AllowedWeaponTypes.Contains(Weapon.Type);
+	return Character.WeaponType == Weapon.Type;
 }
 
 FText USamsaraDeckConfig::GetWeaponTypeName(ESamsaraWeaponType Type)

@@ -46,9 +46,21 @@ void USamsaraGameInstance::LoadDecks()
 		SelectedDeckIndex = Save->SelectedDeckIndex;
 	}
 
+	const USamsaraDeckConfig* Config = GetDeckConfig();
 	for (FSamsaraDeck& Deck : Decks)
 	{
 		Deck.Slots.SetNum(MaxDeckSize);
+
+		// 저장 뒤 설정이 바뀌어 없어졌거나 장착할 수 없게 된 무기는 벗긴다
+		for (FSamsaraDeckSlot& Slot : Deck.Slots)
+		{
+			const FSamsaraCharacterDef* Character = Config ? Config->FindCharacter(Slot.CharacterId) : nullptr;
+			const FSamsaraWeaponDef* Weapon = Config ? Config->FindWeapon(Slot.WeaponId) : nullptr;
+			if (Config && !Slot.WeaponId.IsNone() && (!Character || !Weapon || !USamsaraDeckConfig::CanEquip(*Character, *Weapon)))
+			{
+				Slot.WeaponId = NAME_None;
+			}
+		}
 	}
 
 	if (Decks.IsEmpty())
