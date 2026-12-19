@@ -148,7 +148,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	DeckPanel->SetVerticalAlignment(VAlign_Center);
 	if (UCanvasPanelSlot* DeckPanelSlot = Root->AddChildToCanvas(DeckPanel))
 	{
-		DeckPanelSlot->SetAnchors(FAnchors(0.03f, 0.11f, 0.57f, 0.17f));
+		DeckPanelSlot->SetAnchors(FAnchors(0.03f, 0.11f, 0.63f, 0.17f));
 		DeckPanelSlot->SetOffsets(FMargin(0.f));
 	}
 	DeckList = WidgetTree->ConstructWidget<UScrollBox>();
@@ -156,7 +156,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	DeckPanel->SetContent(DeckList);
 
 	// 좌측: 선택한 칸 캐릭터의 설명과 스탯
-	CharacterInfo = AddPanel(Root, LOCTEXT("CharacterInfo", "캐릭터 설명"), FAnchors(0.03f, 0.19f, 0.16f, 0.92f));
+	CharacterInfo = AddPanel(Root, LOCTEXT("CharacterInfo", "캐릭터 설명"), FAnchors(0.03f, 0.19f, 0.24f, 0.92f));
 
 	// 가운데 상단: 시너지
 	UBorder* SynergyPanel = WidgetTree->ConstructWidget<UBorder>();
@@ -166,7 +166,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	SynergyPanel->SetVerticalAlignment(VAlign_Center);
 	if (UCanvasPanelSlot* SynergySlot = Root->AddChildToCanvas(SynergyPanel))
 	{
-		SynergySlot->SetAnchors(FAnchors(0.18f, 0.19f, 0.57f, 0.27f));
+		SynergySlot->SetAnchors(FAnchors(0.26f, 0.19f, 0.63f, 0.27f));
 		SynergySlot->SetOffsets(FMargin(0.f));
 	}
 	SynergyBox = WidgetTree->ConstructWidget<UWrapBox>();
@@ -179,7 +179,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	SlotPanel->SetPadding(FMargin(12.f));
 	if (UCanvasPanelSlot* SlotPanelSlot = Root->AddChildToCanvas(SlotPanel))
 	{
-		SlotPanelSlot->SetAnchors(FAnchors(0.18f, 0.29f, 0.57f, 0.86f));
+		SlotPanelSlot->SetAnchors(FAnchors(0.26f, 0.29f, 0.63f, 0.86f));
 		SlotPanelSlot->SetOffsets(FMargin(0.f));
 	}
 	SlotGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
@@ -190,14 +190,14 @@ void USamsaraDeckEditWidget::BuildLayout()
 	HintText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText);
 	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(HintText))
 	{
-		HintSlot->SetAnchors(FAnchors(0.375f, 0.89f));
+		HintSlot->SetAnchors(FAnchors(0.445f, 0.89f));
 		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		HintSlot->SetAutoSize(true);
 	}
 
 	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
-	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.59f, 0.11f, 0.97f, 0.51f));
-	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.59f, 0.53f, 0.97f, 0.92f));
+	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.65f, 0.11f, 0.97f, 0.51f));
+	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.65f, 0.53f, 0.97f, 0.92f));
 
 	if (const USamsaraDeckConfig* Config = GetConfig())
 	{
@@ -417,7 +417,7 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	const FSamsaraCharacterDef* Character = (Config && Selected) ? Config->FindCharacter(Selected->CharacterId) : nullptr;
 	if (!Character)
 	{
-		UTextBlock* Empty = SamsaraUI::MakeText(WidgetTree, LOCTEXT("InfoEmpty", "캐릭터가 있는 칸을 고르면 설명과 스탯이 나옵니다."), 14, false, MutedText);
+		UTextBlock* Empty = SamsaraUI::MakeText(WidgetTree, LOCTEXT("InfoEmpty", "캐릭터가 있는 칸을 고르면 설명과 스탯이 나옵니다."), 18, false, MutedText);
 		Empty->SetAutoWrapText(true);
 		Empty->SetJustification(ETextJustify::Left);
 		AddRow(Empty, 0.f);
@@ -430,8 +430,8 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
 		Picture->SetBrushFromTexture(Portrait);
 		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
-		Square->SetWidthOverride(140.f);
-		Square->SetHeightOverride(140.f);
+		Square->SetWidthOverride(220.f);
+		Square->SetHeightOverride(220.f);
 		Square->SetContent(Picture);
 		if (UScrollBoxSlot* PictureSlot = Cast<UScrollBoxSlot>(CharacterInfo->AddChild(Square)))
 		{
@@ -440,7 +440,7 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	}
 
 	// 이름
-	UTextBlock* Name = SamsaraUI::MakeText(WidgetTree, Character->DisplayName, 20, true);
+	UTextBlock* Name = SamsaraUI::MakeText(WidgetTree, Character->DisplayName, 26, true);
 	Name->SetJustification(ETextJustify::Left);
 	AddRow(Name, 8.f);
 
@@ -450,28 +450,28 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	{
 		UImage* TraitImage = WidgetTree->ConstructWidget<UImage>();
 		TraitImage->SetBrushFromTexture(TraitTexture);
-		TraitImage->SetDesiredSizeOverride(FVector2D(18.f, 18.f));
+		TraitImage->SetDesiredSizeOverride(FVector2D(24.f, 24.f));
 		if (UHorizontalBoxSlot* IconSlot = TraitRow->AddChildToHorizontalBox(TraitImage))
 		{
 			IconSlot->SetVerticalAlignment(VAlign_Center);
 			IconSlot->SetPadding(FMargin(0.f, 0.f, 6.f, 0.f));
 		}
 	}
-	if (UHorizontalBoxSlot* TraitTextSlot = TraitRow->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Character->Trait, 14, false, MutedText)))
+	if (UHorizontalBoxSlot* TraitTextSlot = TraitRow->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Character->Trait, 18, false, MutedText)))
 	{
 		TraitTextSlot->SetVerticalAlignment(VAlign_Center);
 	}
 	AddRow(TraitRow, 4.f);
 
 	UTextBlock* WeaponType = SamsaraUI::MakeText(WidgetTree,
-		FText::Format(LOCTEXT("InfoWeaponType", "무기: {0}"), USamsaraDeckConfig::GetWeaponTypeName(Character->WeaponType)), 14, false, MutedText);
+		FText::Format(LOCTEXT("InfoWeaponType", "무기: {0}"), USamsaraDeckConfig::GetWeaponTypeName(Character->WeaponType)), 18, false, MutedText);
 	WeaponType->SetJustification(ETextJustify::Left);
 	AddRow(WeaponType, 2.f);
 
 	// 설명 (있을 때만)
 	if (!Character->Description.IsEmpty())
 	{
-		UTextBlock* Description = SamsaraUI::MakeText(WidgetTree, Character->Description, 14, false);
+		UTextBlock* Description = SamsaraUI::MakeText(WidgetTree, Character->Description, 17, false);
 		Description->SetAutoWrapText(true);
 		Description->SetJustification(ETextJustify::Left);
 		AddRow(Description, 10.f);
@@ -489,17 +489,17 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	{
 		UBorder* Row = WidgetTree->ConstructWidget<UBorder>();
 		Row->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
-		Row->SetPadding(FMargin(8.f, 4.f));
+		Row->SetPadding(FMargin(12.f, 7.f));
 		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Row->SetContent(Line);
-		UTextBlock* Label = SamsaraUI::MakeText(WidgetTree, Stat.Key, 15, false, MutedText);
+		UTextBlock* Label = SamsaraUI::MakeText(WidgetTree, Stat.Key, 20, false, MutedText);
 		if (UHorizontalBoxSlot* LabelSlot = Line->AddChildToHorizontalBox(Label))
 		{
 			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			LabelSlot->SetHorizontalAlignment(HAlign_Left);
 		}
-		Line->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Value), 15, true));
-		AddRow(Row, bFirst ? 12.f : 4.f);
+		Line->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Value), 20, true));
+		AddRow(Row, bFirst ? 16.f : 6.f);
 		bFirst = false;
 	}
 }
