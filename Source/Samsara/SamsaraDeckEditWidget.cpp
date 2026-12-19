@@ -4,6 +4,9 @@
 #include "SamsaraUIStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/ButtonSlot.h"
+#include "Components/SizeBox.h"
+#include "Components/ScaleBox.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ScrollBox.h"
@@ -178,19 +181,82 @@ void USamsaraDeckEditWidget::BuildLayout()
 
 	if (const USamsaraDeckConfig* Config = GetConfig())
 	{
+		// 같은 특성(시너지)끼리 묶는다. 묶음 순서는 캐릭터 목록에 처음 나온 순서.
+		TArray<FString> TraitOrder;
+		TMap<FString, TArray<int32>> TraitMembers;
 		for (int32 Index = 0; Index < Config->Characters.Num(); ++Index)
 		{
-			const FSamsaraCharacterDef& Def = Config->Characters[Index];
-			const FText Label = FText::Format(LOCTEXT("CharacterEntry", "{0}  ·  {1}"), Def.DisplayName, Def.Trait);
-			USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Label, 16, nullptr, USamsaraButton::StaticClass()));
-			Button->Payload = Index;
-			Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleCharacterClicked);
-			if (UScrollBoxSlot* EntrySlot = Cast<UScrollBoxSlot>(CharacterList->AddChild(Button)))
+			const FString Key = Config->Characters[Index].Trait.ToString();
+			if (!TraitMembers.Contains(Key))
 			{
-				EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
-				EntrySlot->SetHorizontalAlignment(HAlign_Fill);
+				TraitOrder.Add(Key);
 			}
-			CharacterButtons.Add(Button);
+			TraitMembers.FindOrAdd(Key).Add(Index);
+		}
+
+		constexpr int32 Columns = 6;
+		constexpr float ButtonSize = 64.f;
+
+		for (const FString& Key : TraitOrder)
+		{
+			const TArray<int32>& Members = TraitMembers[Key];
+
+			// 묶음 제목: 특성 이름 (캐릭터 수)
+			UTextBlock* GroupHeader = SamsaraUI::MakeText(WidgetTree,
+				FText::Format(LOCTEXT("TraitGroup", "{0}  ({1})"), Config->Characters[Members[0]].Trait, Members.Num()),
+				14, true, FLinearColor(1.f, 0.85f, 0.5f));
+			GroupHeader->SetJustification(ETextJustify::Left);
+			if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(CharacterList->AddChild(GroupHeader)))
+			{
+				HeaderSlot->SetPadding(FMargin(0.f, 4.f, 0.f, 4.f));
+			}
+
+			// 정사각형 캐릭터 버튼을 가로 6열로
+			// 고정 크기 정사각형 6열을 패널 폭에 맞춰 통째로 확대/축소한다
+			UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+			Grid->SetSlotPadding(FMargin(3.f));
+			UScaleBox* FitWidth = WidgetTree->ConstructWidget<UScaleBox>();
+			FitWidth->SetStretch(EStretch::ScaleToFitX);
+			FitWidth->SetStretchDirection(EStretchDirection::Both);
+			FitWidth->SetContent(Grid);
+			if (UScrollBoxSlot* GridSlot = Cast<UScrollBoxSlot>(CharacterList->AddChild(FitWidth)))
+			{
+				GridSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+				GridSlot->SetHorizontalAlignment(HAlign_Fill);
+			}
+
+			for (int32 Order = 0; Order < Members.Num(); ++Order)
+			{
+				const int32 Index = Members[Order];
+				const FSamsaraCharacterDef& Def = Config->Characters[Index];
+
+				UTextBlock* Label = nullptr;
+				USamsaraButton* Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Def.DisplayName, 12, &Label, USamsaraButton::StaticClass()));
+				Button->Payload = Index;
+				Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleCharacterClicked);
+				if (UButtonSlot* LabelSlot = Cast<UButtonSlot>(Label->Slot))
+				{
+					LabelSlot->SetPadding(FMargin(2.f));
+				}
+				Label->SetAutoWrapText(true);
+
+				USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+				Square->SetWidthOverride(ButtonSize);
+				Square->SetHeightOverride(ButtonSize);
+				Square->SetContent(Button);
+
+				Grid->AddChildToUniformGrid(Square, Order / Columns, Order % Columns);
+				CharacterButtons.Add(Button);
+			}
+
+			// 캐릭터가 6명보다 적어도 칸 크기가 같도록 빈 칸으로 첫 줄을 채운다
+			for (int32 Column = Members.Num(); Column < Columns; ++Column)
+			{
+				USizeBox* Spacer = WidgetTree->ConstructWidget<USizeBox>();
+				Spacer->SetWidthOverride(ButtonSize);
+				Spacer->SetHeightOverride(ButtonSize);
+				Grid->AddChildToUniformGrid(Spacer, 0, Column);
+			}
 		}
 
 		for (int32 Index = 0; Index < Config->Weapons.Num(); ++Index)
