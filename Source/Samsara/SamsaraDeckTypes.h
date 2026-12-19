@@ -99,6 +99,10 @@ struct FSamsaraWeaponDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TSoftObjectPtr<UTexture2D> Icon;
 
+	/** 무기 설명 (캐릭터 설명 패널의 장착 무기 칸) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (MultiLine = true))
+	FText Description;
+
 	/** 장착하면 캐릭터 스탯에 더해지는 값 (임시, 음수면 깎임) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	int32 BonusHealth = 0;

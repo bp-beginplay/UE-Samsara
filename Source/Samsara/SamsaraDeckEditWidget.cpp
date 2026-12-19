@@ -468,13 +468,8 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	WeaponType->SetJustification(ETextJustify::Left);
 	AddRow(WeaponType, 2.f);
 
-	// 장착 무기
+	// 장착 무기 (설명은 스탯 아래 "장착 무기" 칸에)
 	const FSamsaraWeaponDef* Weapon = Config->FindWeapon(Selected->WeaponId);
-	UTextBlock* Equipped = SamsaraUI::MakeText(WidgetTree,
-		Weapon ? FText::Format(LOCTEXT("InfoEquipped", "장착: {0}"), Weapon->DisplayName) : LOCTEXT("InfoNoWeapon", "장착: 없음"),
-		18, false, Weapon ? FLinearColor::White : MutedText);
-	Equipped->SetJustification(ETextJustify::Left);
-	AddRow(Equipped, 2.f);
 
 	// 설명 (있을 때만)
 	if (!Character->Description.IsEmpty())
@@ -526,6 +521,74 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		AddRow(Row, bFirst ? 16.f : 6.f);
 		bFirst = false;
 	}
+
+	// 장착 무기 설명: 무기 이미지 + 이름, 종류, 스탯 변화, 설명
+	UTextBlock* WeaponHeader = SamsaraUI::MakeText(WidgetTree, LOCTEXT("InfoWeaponHeader", "장착 무기"), 18, true, MutedText);
+	WeaponHeader->SetJustification(ETextJustify::Left);
+	AddRow(WeaponHeader, 18.f);
+	if (!Weapon)
+	{
+		UTextBlock* None = SamsaraUI::MakeText(WidgetTree, LOCTEXT("InfoNoWeapon", "없음"), 18, false, MutedText);
+		None->SetJustification(ETextJustify::Left);
+		AddRow(None, 4.f);
+		return;
+	}
+
+	UBorder* WeaponCard = WidgetTree->ConstructWidget<UBorder>();
+	WeaponCard->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
+	WeaponCard->SetPadding(FMargin(10.f));
+	UHorizontalBox* WeaponRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	WeaponCard->SetContent(WeaponRow);
+	if (UTexture2D* WeaponIcon = Weapon->Icon.LoadSynchronous())
+	{
+		UImage* WeaponPicture = WidgetTree->ConstructWidget<UImage>();
+		WeaponPicture->SetBrushFromTexture(WeaponIcon);
+		USizeBox* IconBox = WidgetTree->ConstructWidget<USizeBox>();
+		IconBox->SetWidthOverride(64.f);
+		IconBox->SetHeightOverride(64.f);
+		IconBox->SetContent(WeaponPicture);
+		if (UHorizontalBoxSlot* IconSlot = WeaponRow->AddChildToHorizontalBox(IconBox))
+		{
+			IconSlot->SetVerticalAlignment(VAlign_Top);
+			IconSlot->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		}
+	}
+	UVerticalBox* WeaponText = WidgetTree->ConstructWidget<UVerticalBox>();
+	if (UHorizontalBoxSlot* TextSlot = WeaponRow->AddChildToHorizontalBox(WeaponText))
+	{
+		TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
+	auto AddWeaponLine = [this, WeaponText](const FText& Text, int32 Size, bool bBold, const FLinearColor& Color)
+	{
+		UTextBlock* Line = SamsaraUI::MakeText(WidgetTree, Text, Size, bBold, Color);
+		Line->SetJustification(ETextJustify::Left);
+		Line->SetAutoWrapText(true);
+		WeaponText->AddChildToVerticalBox(Line);
+	};
+	AddWeaponLine(Weapon->DisplayName, 20, true, FLinearColor::White);
+	AddWeaponLine(FText::Format(LOCTEXT("InfoWeaponKind", "종류: {0}"), USamsaraDeckConfig::GetWeaponTypeName(Weapon->Type)), 16, false, MutedText);
+
+	// 스탯 변화 (예: 공격력 +6, 속도 -2)
+	TArray<FString> Changes;
+	auto AddChange = [&Changes](const TCHAR* Name, int32 Bonus)
+	{
+		if (Bonus != 0)
+		{
+			Changes.Add(FString::Printf(TEXT("%s %s%d"), Name, Bonus > 0 ? TEXT("+") : TEXT(""), Bonus));
+		}
+	};
+	AddChange(TEXT("체력"), Weapon->BonusHealth);
+	AddChange(TEXT("공격력"), Weapon->BonusAttack);
+	AddChange(TEXT("방어력"), Weapon->BonusDefense);
+	AddChange(TEXT("속도"), Weapon->BonusSpeed);
+	AddWeaponLine(Changes.IsEmpty() ? LOCTEXT("InfoWeaponNoChange", "스탯 변화 없음") : FText::FromString(FString::Join(Changes, TEXT(", "))),
+		16, true, FLinearColor(0.4f, 0.9f, 0.45f));
+
+	if (!Weapon->Description.IsEmpty())
+	{
+		AddWeaponLine(Weapon->Description, 16, false, FLinearColor::White);
+	}
+	AddRow(WeaponCard, 4.f);
 }
 
 FText USamsaraDeckEditWidget::MakeWeaponTooltip(const FSamsaraWeaponDef& Weapon)
