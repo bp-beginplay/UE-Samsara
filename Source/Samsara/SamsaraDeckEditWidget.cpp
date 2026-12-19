@@ -507,22 +507,21 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			LabelSlot->SetHorizontalAlignment(HAlign_Left);
 		}
-		if (Stat.Bonus != 0)
-		{
-			// 무기로 오른 값은 초록, 내린 값은 빨강
-			const FText BonusText = FText::Format(LOCTEXT("StatBonus", "{0}{1}"), FText::FromString(Stat.Bonus > 0 ? TEXT("+") : TEXT("")), FText::AsNumber(Stat.Bonus));
-			UTextBlock* Bonus = SamsaraUI::MakeText(WidgetTree, BonusText, 16, true, Stat.Bonus > 0 ? FLinearColor(0.4f, 0.9f, 0.45f) : FLinearColor(1.f, 0.45f, 0.4f));
-			if (UHorizontalBoxSlot* BonusSlot = Line->AddChildToHorizontalBox(Bonus))
-			{
-				BonusSlot->SetVerticalAlignment(VAlign_Center);
-				BonusSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
-			}
-		}
-		UTextBlock* Value = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Base + Stat.Bonus), 20, true,
-			Stat.Bonus > 0 ? FLinearColor(0.4f, 0.9f, 0.45f) : (Stat.Bonus < 0 ? FLinearColor(1.f, 0.45f, 0.4f) : FLinearColor::White));
+		// 최종 값(증감량). 무기로 오른 값은 초록, 내린 값은 빨강
+		const FLinearColor ChangeColor = Stat.Bonus > 0 ? FLinearColor(0.4f, 0.9f, 0.45f) : (Stat.Bonus < 0 ? FLinearColor(1.f, 0.45f, 0.4f) : FLinearColor::White);
+		UTextBlock* Value = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Base + Stat.Bonus), 20, true, ChangeColor);
 		if (UHorizontalBoxSlot* ValueSlot = Line->AddChildToHorizontalBox(Value))
 		{
 			ValueSlot->SetVerticalAlignment(VAlign_Center);
+		}
+		if (Stat.Bonus != 0)
+		{
+			const FText BonusText = FText::Format(LOCTEXT("StatBonus", "({0}{1})"), FText::FromString(Stat.Bonus > 0 ? TEXT("+") : TEXT("")), FText::AsNumber(Stat.Bonus));
+			UTextBlock* Bonus = SamsaraUI::MakeText(WidgetTree, BonusText, 20, true, ChangeColor);
+			if (UHorizontalBoxSlot* BonusSlot = Line->AddChildToHorizontalBox(Bonus))
+			{
+				BonusSlot->SetVerticalAlignment(VAlign_Center);
+			}
 		}
 		AddRow(Row, bFirst ? 16.f : 6.f);
 		bFirst = false;
