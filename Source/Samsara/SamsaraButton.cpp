@@ -1,10 +1,8 @@
-﻿#include "SamsaraButton.h"
+#include "SamsaraButton.h"
 
 USamsaraButton::USamsaraButton()
 {
 	OnClicked.AddDynamic(this, &USamsaraButton::HandleClicked);
-	OnHovered.AddDynamic(this, &USamsaraButton::HandleHovered);
-	OnUnhovered.AddDynamic(this, &USamsaraButton::HandleUnhovered);
 }
 
 void USamsaraButton::SetHighlighted(bool bHighlighted)
@@ -15,14 +13,4 @@ void USamsaraButton::SetHighlighted(bool bHighlighted)
 void USamsaraButton::HandleClicked()
 {
 	OnClickedWithPayload.ExecuteIfBound(Payload);
-}
-
-void USamsaraButton::HandleHovered()
-{
-	OnHoveredWithPayload.ExecuteIfBound(Payload);
-}
-
-void USamsaraButton::HandleUnhovered()
-{
-	OnUnhoveredWithPayload.ExecuteIfBound(Payload);
 }

@@ -48,14 +48,6 @@ private:
 	void RefreshLists();
 	/** 왼쪽 패널: 선택한 칸 캐릭터의 설명과 스탯 */
 	void RefreshCharacterInfo();
-	/** 왼쪽 패널에 무기 설명 (장비 리스트 호버 시) */
-	void ShowWeaponInfo(const struct FSamsaraWeaponDef& Weapon, int32 Remaining);
-	void HandleCharacterHovered(int32 CharacterIndex);
-	void HandleWeaponHovered(int32 WeaponIndex);
-	void HandleListUnhovered(int32 Unused);
-	/** 마우스를 올린 리스트 버튼 (없으면 INDEX_NONE) → 설명 패널에 선택한 칸 대신 보여 준다 */
-	int32 HoveredCharacter = INDEX_NONE;
-	int32 HoveredWeapon = INDEX_NONE;
 	static FText MakeWeaponTooltip(const struct FSamsaraWeaponDef& Weapon);
 	void ShowHint(const FText& Message);
 
