@@ -46,6 +46,8 @@ private:
 	void RefreshSlots();
 	void RefreshSynergy();
 	void RefreshLists();
+	/** 왼쪽 패널: 선택한 칸 캐릭터의 설명과 스탯 */
+	void RefreshCharacterInfo();
 	void ShowHint(const FText& Message);
 
 	void HandleDeckClicked(int32 DeckIndex);
@@ -76,6 +78,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UUniformGridPanel> SlotGrid;
 	UPROPERTY(Transient) TObjectPtr<UScrollBox> CharacterList;
 	UPROPERTY(Transient) TObjectPtr<UScrollBox> WeaponList;
+	UPROPERTY(Transient) TObjectPtr<UScrollBox> CharacterInfo;
 	/** 무기 버튼 좌측 상단의 남은 개수 (무기 인덱스 → 글자) */
 	UPROPERTY(Transient) TMap<int32, TObjectPtr<UTextBlock>> WeaponCountTexts;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> HintText;

@@ -141,8 +141,22 @@ void USamsaraDeckEditWidget::BuildLayout()
 		CloseSlot->SetAutoSize(true);
 	}
 
-	// 좌측: 덱 버튼, 덱 추가
-	DeckList = AddPanel(Root, LOCTEXT("Decks", "덱"), FAnchors(0.03f, 0.12f, 0.13f, 0.92f));
+	// 상단: 덱 버튼, 덱 추가 (가로로 나열)
+	UBorder* DeckPanel = WidgetTree->ConstructWidget<UBorder>();
+	DeckPanel->SetBrushColor(PanelColor);
+	DeckPanel->SetPadding(FMargin(10.f, 6.f));
+	DeckPanel->SetVerticalAlignment(VAlign_Center);
+	if (UCanvasPanelSlot* DeckPanelSlot = Root->AddChildToCanvas(DeckPanel))
+	{
+		DeckPanelSlot->SetAnchors(FAnchors(0.03f, 0.11f, 0.57f, 0.17f));
+		DeckPanelSlot->SetOffsets(FMargin(0.f));
+	}
+	DeckList = WidgetTree->ConstructWidget<UScrollBox>();
+	DeckList->SetOrientation(Orient_Horizontal);
+	DeckPanel->SetContent(DeckList);
+
+	// 좌측: 선택한 칸 캐릭터의 설명과 스탯
+	CharacterInfo = AddPanel(Root, LOCTEXT("CharacterInfo", "캐릭터 설명"), FAnchors(0.03f, 0.19f, 0.16f, 0.92f));
 
 	// 가운데 상단: 시너지
 	UBorder* SynergyPanel = WidgetTree->ConstructWidget<UBorder>();
@@ -152,7 +166,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	SynergyPanel->SetVerticalAlignment(VAlign_Center);
 	if (UCanvasPanelSlot* SynergySlot = Root->AddChildToCanvas(SynergyPanel))
 	{
-		SynergySlot->SetAnchors(FAnchors(0.15f, 0.12f, 0.57f, 0.22f));
+		SynergySlot->SetAnchors(FAnchors(0.18f, 0.19f, 0.57f, 0.27f));
 		SynergySlot->SetOffsets(FMargin(0.f));
 	}
 	SynergyBox = WidgetTree->ConstructWidget<UWrapBox>();
@@ -165,7 +179,7 @@ void USamsaraDeckEditWidget::BuildLayout()
 	SlotPanel->SetPadding(FMargin(12.f));
 	if (UCanvasPanelSlot* SlotPanelSlot = Root->AddChildToCanvas(SlotPanel))
 	{
-		SlotPanelSlot->SetAnchors(FAnchors(0.15f, 0.24f, 0.57f, 0.86f));
+		SlotPanelSlot->SetAnchors(FAnchors(0.18f, 0.29f, 0.57f, 0.86f));
 		SlotPanelSlot->SetOffsets(FMargin(0.f));
 	}
 	SlotGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
@@ -176,13 +190,13 @@ void USamsaraDeckEditWidget::BuildLayout()
 	HintText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText);
 	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(HintText))
 	{
-		HintSlot->SetAnchors(FAnchors(0.36f, 0.89f));
+		HintSlot->SetAnchors(FAnchors(0.375f, 0.89f));
 		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		HintSlot->SetAutoSize(true);
 	}
 
 	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
-	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.59f, 0.12f, 0.97f, 0.51f));
+	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.59f, 0.11f, 0.97f, 0.51f));
 	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.59f, 0.53f, 0.97f, 0.92f));
 
 	if (const USamsaraDeckConfig* Config = GetConfig())
@@ -376,6 +390,118 @@ void USamsaraDeckEditWidget::Refresh()
 	RefreshSlots();
 	RefreshSynergy();
 	RefreshLists();
+	RefreshCharacterInfo();
+}
+
+void USamsaraDeckEditWidget::RefreshCharacterInfo()
+{
+	const USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (!CharacterInfo)
+	{
+		return;
+	}
+	CharacterInfo->ClearChildren();
+
+	auto AddRow = [this](UWidget* Widget, float Top)
+	{
+		if (UScrollBoxSlot* RowSlot = Cast<UScrollBoxSlot>(CharacterInfo->AddChild(Widget)))
+		{
+			RowSlot->SetPadding(FMargin(0.f, Top, 0.f, 0.f));
+			RowSlot->SetHorizontalAlignment(HAlign_Fill);
+		}
+	};
+
+	const FSamsaraDeckSlot* Selected = (Deck && Deck->Slots.IsValidIndex(SelectedSlot)) ? &Deck->Slots[SelectedSlot] : nullptr;
+	const FSamsaraCharacterDef* Character = (Config && Selected) ? Config->FindCharacter(Selected->CharacterId) : nullptr;
+	if (!Character)
+	{
+		UTextBlock* Empty = SamsaraUI::MakeText(WidgetTree, LOCTEXT("InfoEmpty", "캐릭터가 있는 칸을 고르면 설명과 스탯이 나옵니다."), 14, false, MutedText);
+		Empty->SetAutoWrapText(true);
+		Empty->SetJustification(ETextJustify::Left);
+		AddRow(Empty, 0.f);
+		return;
+	}
+
+	// 이미지 (정사각형)
+	if (UTexture2D* Portrait = Character->Icon.LoadSynchronous())
+	{
+		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+		Picture->SetBrushFromTexture(Portrait);
+		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+		Square->SetWidthOverride(140.f);
+		Square->SetHeightOverride(140.f);
+		Square->SetContent(Picture);
+		if (UScrollBoxSlot* PictureSlot = Cast<UScrollBoxSlot>(CharacterInfo->AddChild(Square)))
+		{
+			PictureSlot->SetHorizontalAlignment(HAlign_Center);
+		}
+	}
+
+	// 이름
+	UTextBlock* Name = SamsaraUI::MakeText(WidgetTree, Character->DisplayName, 20, true);
+	Name->SetJustification(ETextJustify::Left);
+	AddRow(Name, 8.f);
+
+	// 특성 (아이콘 + 이름), 장착 가능 무기 종류
+	UHorizontalBox* TraitRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	if (UTexture2D* TraitTexture = Character->TraitIcon.LoadSynchronous())
+	{
+		UImage* TraitImage = WidgetTree->ConstructWidget<UImage>();
+		TraitImage->SetBrushFromTexture(TraitTexture);
+		TraitImage->SetDesiredSizeOverride(FVector2D(18.f, 18.f));
+		if (UHorizontalBoxSlot* IconSlot = TraitRow->AddChildToHorizontalBox(TraitImage))
+		{
+			IconSlot->SetVerticalAlignment(VAlign_Center);
+			IconSlot->SetPadding(FMargin(0.f, 0.f, 6.f, 0.f));
+		}
+	}
+	if (UHorizontalBoxSlot* TraitTextSlot = TraitRow->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Character->Trait, 14, false, MutedText)))
+	{
+		TraitTextSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	AddRow(TraitRow, 4.f);
+
+	UTextBlock* WeaponType = SamsaraUI::MakeText(WidgetTree,
+		FText::Format(LOCTEXT("InfoWeaponType", "무기: {0}"), USamsaraDeckConfig::GetWeaponTypeName(Character->WeaponType)), 14, false, MutedText);
+	WeaponType->SetJustification(ETextJustify::Left);
+	AddRow(WeaponType, 2.f);
+
+	// 설명 (있을 때만)
+	if (!Character->Description.IsEmpty())
+	{
+		UTextBlock* Description = SamsaraUI::MakeText(WidgetTree, Character->Description, 14, false);
+		Description->SetAutoWrapText(true);
+		Description->SetJustification(ETextJustify::Left);
+		AddRow(Description, 10.f);
+	}
+
+	// 스탯: 이름은 왼쪽, 값은 오른쪽
+	const TPair<FText, int32> Stats[] = {
+		{ LOCTEXT("StatHealth", "체력"), Character->Health },
+		{ LOCTEXT("StatAttack", "공격력"), Character->Attack },
+		{ LOCTEXT("StatDefense", "방어력"), Character->Defense },
+		{ LOCTEXT("StatSpeed", "속도"), Character->Speed },
+	};
+	bool bFirst = true;
+	for (const TPair<FText, int32>& Stat : Stats)
+	{
+		UBorder* Row = WidgetTree->ConstructWidget<UBorder>();
+		Row->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
+		Row->SetPadding(FMargin(8.f, 4.f));
+		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Row->SetContent(Line);
+		UTextBlock* Label = SamsaraUI::MakeText(WidgetTree, Stat.Key, 15, false, MutedText);
+		if (UHorizontalBoxSlot* LabelSlot = Line->AddChildToHorizontalBox(Label))
+		{
+			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			LabelSlot->SetHorizontalAlignment(HAlign_Left);
+		}
+		Line->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Stat.Value), 15, true));
+		AddRow(Row, bFirst ? 12.f : 4.f);
+		bFirst = false;
+	}
 }
 
 void USamsaraDeckEditWidget::RefreshDeckList()
@@ -396,8 +522,8 @@ void USamsaraDeckEditWidget::RefreshDeckList()
 		Button->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleDeckClicked);
 		if (UScrollBoxSlot* EntrySlot = Cast<UScrollBoxSlot>(DeckList->AddChild(Button)))
 		{
-			EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
-			EntrySlot->SetHorizontalAlignment(HAlign_Fill);
+			EntrySlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
+			EntrySlot->SetVerticalAlignment(VAlign_Center);
 		}
 	}
 
@@ -406,7 +532,7 @@ void USamsaraDeckEditWidget::RefreshDeckList()
 	Add->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleAddDeck);
 	if (UScrollBoxSlot* AddSlot = Cast<UScrollBoxSlot>(DeckList->AddChild(Add)))
 	{
-		AddSlot->SetHorizontalAlignment(HAlign_Fill);
+		AddSlot->SetVerticalAlignment(VAlign_Center);
 	}
 }
 
@@ -670,6 +796,7 @@ void USamsaraDeckEditWidget::HandleSlotClicked(int32 SlotIndex)
 	SelectedSlot = SlotIndex;
 	RefreshSlots();
 	RefreshLists();
+	RefreshCharacterInfo();
 }
 
 void USamsaraDeckEditWidget::HandleSlotClear(int32 SlotIndex)

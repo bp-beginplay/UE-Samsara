@@ -54,6 +54,23 @@ struct FSamsaraCharacterDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UTexture2D> Icon;
 
+	/** 캐릭터 설명 (덱 편성 왼쪽 패널) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character", meta = (MultiLine = true))
+	FText Description;
+
+	/** 스탯 (임시 값) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Health = 100;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Attack = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Defense = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Speed = 10;
+
 	/** 덱 칸에 보여 줄 특성(시너지) 아이콘 (임시) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UTexture2D> TraitIcon;
