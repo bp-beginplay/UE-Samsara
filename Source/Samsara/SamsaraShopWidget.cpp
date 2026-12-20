@@ -1,9 +1,13 @@
 ﻿#include "SamsaraShopWidget.h"
 #include "SamsaraButton.h"
 #include "SamsaraGameInstance.h"
+#include "SamsaraPurchaseWidget.h"
 #include "SamsaraUIStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/ButtonSlot.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/UniformGridSlot.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
@@ -16,7 +20,6 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "TimerManager.h"
 
 #define LOCTEXT_NAMESPACE "SamsaraShop"
 
@@ -27,18 +30,8 @@ namespace
 	const FLinearColor ShopGold(1.f, 0.82f, 0.35f);
 	const FLinearColor ShopGreen(0.4f, 0.9f, 0.45f);
 	const FLinearColor ShopRed(1.f, 0.45f, 0.4f);
-	constexpr int32 PeriodCount = 4;
-
-	FText PeriodName(ESamsaraRentalPeriod Period)
-	{
-		switch (Period)
-		{
-		case ESamsaraRentalPeriod::Day:   return LOCTEXT("Day", "하루");
-		case ESamsaraRentalPeriod::Week:  return LOCTEXT("Week", "주간");
-		case ESamsaraRentalPeriod::Month: return LOCTEXT("Month", "월간");
-		default:                          return LOCTEXT("Permanent", "영구");
-		}
-	}
+	constexpr int32 ItemColumns = 6;
+	constexpr float ItemImageSize = 170.f;
 
 	FText ShopCategoryName(ESamsaraShopCategory Category)
 	{
@@ -160,7 +153,17 @@ void USamsaraShopWidget::BuildLayout()
 		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		HintSlot->SetAutoSize(true);
 	}
-	ShowHint(LOCTEXT("Hint", "캐릭터·무기는 하루(1일) / 주간(7일) / 월간(4주) / 영구, 스킨·액세서리는 영구로만 삽니다. 골드와 가격은 임시입니다."), false);
+	ShowHint(LOCTEXT("Hint", "이미지를 누르면 구매창이 열립니다. 골드와 가격은 임시입니다."), false);
+
+	// 구매창은 가장 나중에 넣어 위에 겹친다 (평소에는 숨김)
+	PurchasePopup = WidgetTree->ConstructWidget<USamsaraPurchaseWidget>();
+	PurchasePopup->OnFinished.BindUObject(this, &USamsaraShopWidget::HandlePurchaseFinished);
+	PurchasePopup->Close();
+	if (UCanvasPanelSlot* PopupSlot = Root->AddChildToCanvas(PurchasePopup))
+	{
+		PopupSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		PopupSlot->SetOffsets(FMargin(0.f));
+	}
 }
 
 TArray<FName> USamsaraShopWidget::GetItemIds() const
@@ -228,117 +231,64 @@ void USamsaraShopWidget::Refresh()
 		return;
 	}
 
+	UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+	Grid->SetSlotPadding(FMargin(8.f));
 	for (int32 Index = 0; Index < Ids.Num(); ++Index)
 	{
-		UTexture2D* Icon = nullptr;
-		FText SubText;
-		if (Category == ESamsaraShopCategory::Character)
-		{
-			const FSamsaraCharacterDef& Def = Config->Characters[Index];
-			Icon = Def.Icon.LoadSynchronous();
-			SubText = FText::Format(LOCTEXT("CharSub", "{0} · 무기: {1}"), Def.Trait, USamsaraDeckConfig::GetWeaponTypeName(Def.WeaponType));
-		}
-		else
-		{
-			const FSamsaraWeaponDef& Def = Config->Weapons[Index];
-			Icon = Def.Icon.LoadSynchronous();
-			SubText = FText::Format(LOCTEXT("WeaponSub", "종류: {0}"), USamsaraDeckConfig::GetWeaponTypeName(Def.Type));
-		}
-		AddItemRow(Index, GetItemName(Ids[Index]), Icon, SubText, Ids[Index]);
+		UTexture2D* Icon = Category == ESamsaraShopCategory::Character
+			? Config->Characters[Index].Icon.LoadSynchronous()
+			: Config->Weapons[Index].Icon.LoadSynchronous();
+		Grid->AddChildToUniformGrid(MakeItemButton(Index, Icon, Ids[Index]), Index / ItemColumns, Index % ItemColumns);
+	}
+	if (UScrollBoxSlot* GridSlot = Cast<UScrollBoxSlot>(ItemList->AddChild(Grid)))
+	{
+		GridSlot->SetHorizontalAlignment(HAlign_Left);
 	}
 }
 
-void USamsaraShopWidget::AddItemRow(int32 ItemIndex, const FText& Name, UTexture2D* Icon, const FText& SubText, FName Id)
+UWidget* USamsaraShopWidget::MakeItemButton(int32 ItemIndex, UTexture2D* Icon, FName Id)
 {
-	USamsaraGameInstance* GI = GetGI();
-	const USamsaraDeckConfig* Config = GI->GetDeckConfig();
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
 
-	UBorder* Row = WidgetTree->ConstructWidget<UBorder>();
-	Row->SetBrushColor(FLinearColor(1.f, 1.f, 1.f, 0.05f));
-	Row->SetPadding(FMargin(10.f));
-	UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Row->SetContent(Line);
-
-	// 이미지 (정사각형)
-	USizeBox* IconBox = WidgetTree->ConstructWidget<USizeBox>();
-	IconBox->SetWidthOverride(72.f);
-	IconBox->SetHeightOverride(72.f);
+	// 이미지를 꽉 채운 정사각형 버튼
+	USamsaraButton* Button = WidgetTree->ConstructWidget<USamsaraButton>();
+	Button->Payload = ItemIndex;
+	Button->SetHighlighted(false);
+	Button->OnClickedWithPayload.BindUObject(this, &USamsaraShopWidget::HandleItemClicked);
+	FButtonStyle Style = Button->GetStyle();
+	Style.SetNormalPadding(FMargin(0.f));
+	Style.SetPressedPadding(FMargin(0.f));
+	Button->SetStyle(Style);
 	if (Icon)
 	{
 		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
 		Picture->SetBrushFromTexture(Icon);
-		IconBox->SetContent(Picture);
+		Button->SetContent(Picture);
+		if (UButtonSlot* PictureSlot = Cast<UButtonSlot>(Picture->Slot))
+		{
+			PictureSlot->SetPadding(FMargin(3.f));
+			PictureSlot->SetHorizontalAlignment(HAlign_Fill);
+			PictureSlot->SetVerticalAlignment(VAlign_Fill);
+		}
 	}
-	if (UHorizontalBoxSlot* IconSlot = Line->AddChildToHorizontalBox(IconBox))
-	{
-		IconSlot->SetVerticalAlignment(VAlign_Center);
-		IconSlot->SetPadding(FMargin(0.f, 0.f, 14.f, 0.f));
-	}
+	USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+	Square->SetWidthOverride(ItemImageSize);
+	Square->SetHeightOverride(ItemImageSize);
+	Square->SetContent(Button);
+	Column->AddChildToVerticalBox(Square);
 
-	// 이름, 설명, 보유 상태
-	UVerticalBox* Info = WidgetTree->ConstructWidget<UVerticalBox>();
-	if (UHorizontalBoxSlot* InfoSlot = Line->AddChildToHorizontalBox(Info))
-	{
-		InfoSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		InfoSlot->SetVerticalAlignment(VAlign_Center);
-	}
-	auto AddInfo = [this, Info](const FText& Text, int32 Size, bool bBold, const FLinearColor& Color)
-	{
-		UTextBlock* Block = SamsaraUI::MakeText(WidgetTree, Text, Size, bBold, Color);
-		Block->SetJustification(ETextJustify::Left);
-		Info->AddChildToVerticalBox(Block);
-	};
-	AddInfo(Name, 22, true, FLinearColor::White);
-	AddInfo(SubText, 15, false, ShopMuted);
-
+	// 이름과 보유 상태
+	Column->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, GetItemName(Id), 18, true));
 	FDateTime Until;
-	const bool bOwned = GI->GetOwnedUntil(Category, Id, Until);
-	const bool bPermanent = bOwned && Until == FDateTime::MaxValue();
-	if (bPermanent)
+	FText Status = LOCTEXT("NotOwned", "미보유");
+	const bool bOwned = GetGI()->GetOwnedUntil(Category, Id, Until);
+	if (bOwned)
 	{
-		AddInfo(LOCTEXT("OwnedPermanent", "보유: 영구"), 16, true, ShopGreen);
+		Status = Until == FDateTime::MaxValue() ? LOCTEXT("OwnedPermanent", "영구 보유")
+			: FText::Format(LOCTEXT("OwnedLeft", "{0} 남음"), RemainingText(Until - FDateTime::UtcNow()));
 	}
-	else if (bOwned)
-	{
-		AddInfo(FText::Format(LOCTEXT("OwnedLeft", "보유: {0} 남음"), RemainingText(Until - FDateTime::UtcNow())), 16, true, ShopGreen);
-	}
-	else
-	{
-		AddInfo(LOCTEXT("NotOwned", "미보유"), 16, false, ShopMuted);
-	}
-
-	// 구매 버튼: 기간마다 하나 (이 종류에서 팔지 않는 기간은 없음)
-	for (int32 PeriodIndex = 0; PeriodIndex < PeriodCount; ++PeriodIndex)
-	{
-		const ESamsaraRentalPeriod Period = static_cast<ESamsaraRentalPeriod>(PeriodIndex);
-		const int32 Price = Config->GetPrice(Category, Period);
-		if (Price < 0)
-		{
-			continue;
-		}
-		const FText Label = FText::Format(LOCTEXT("BuyLabel", "{0}\n{1} 골드"), PeriodName(Period), FText::AsNumber(Price));
-		USamsaraButton* Buy = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Label, 16, nullptr, USamsaraButton::StaticClass()));
-		Buy->Payload = ItemIndex * PeriodCount + PeriodIndex;
-		Buy->OnClickedWithPayload.BindUObject(this, &USamsaraShopWidget::HandleBuyClicked);
-		// 영구 보유 중이면 더 살 게 없다. 골드가 모자라도 비활성
-		const bool bCanBuy = !bPermanent && GI->GetGold() >= Price;
-		Buy->SetIsEnabled(bCanBuy);
-		Buy->SetRenderOpacity(bCanBuy ? 1.f : 0.4f);
-		USizeBox* BuyBox = WidgetTree->ConstructWidget<USizeBox>();
-		BuyBox->SetWidthOverride(130.f);
-		BuyBox->SetContent(Buy);
-		if (UHorizontalBoxSlot* BuySlot = Line->AddChildToHorizontalBox(BuyBox))
-		{
-			BuySlot->SetVerticalAlignment(VAlign_Center);
-			BuySlot->SetPadding(FMargin(8.f, 0.f, 0.f, 0.f));
-		}
-	}
-
-	if (UScrollBoxSlot* RowSlot = Cast<UScrollBoxSlot>(ItemList->AddChild(Row)))
-	{
-		RowSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
-		RowSlot->SetHorizontalAlignment(HAlign_Fill);
-	}
+	Column->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, Status, 14, false, bOwned ? ShopGreen : ShopMuted));
+	return Column;
 }
 
 void USamsaraShopWidget::ShowHint(const FText& Message, bool bError)
@@ -356,27 +306,18 @@ void USamsaraShopWidget::HandleTabClicked(int32 CategoryIndex)
 	Refresh();
 }
 
-void USamsaraShopWidget::HandleBuyClicked(int32 Payload)
+void USamsaraShopWidget::HandleItemClicked(int32 ItemIndex)
 {
-	USamsaraGameInstance* GI = GetGI();
 	const TArray<FName> Ids = GetItemIds();
-	const int32 ItemIndex = Payload / PeriodCount;
-	if (!GI || !Ids.IsValidIndex(ItemIndex))
+	if (PurchasePopup && Ids.IsValidIndex(ItemIndex))
 	{
-		return;
+		PurchasePopup->Open(Category, Ids[ItemIndex]);
 	}
-	const ESamsaraRentalPeriod Period = static_cast<ESamsaraRentalPeriod>(Payload % PeriodCount);
-	const FText Name = GetItemName(Ids[ItemIndex]);
+}
 
-	FText Error;
-	if (GI->Buy(Category, Ids[ItemIndex], Period, Error))
-	{
-		ShowHint(FText::Format(LOCTEXT("Bought", "{0} ({1}) 구매 완료"), Name, PeriodName(Period)), false);
-	}
-	else
-	{
-		ShowHint(FText::Format(LOCTEXT("BuyFailed", "{0}: {1}"), Name, Error), true);
-	}
+void USamsaraShopWidget::HandlePurchaseFinished(bool bBought, const FText& Message)
+{
+	ShowHint(Message, !bBought);
 	Refresh();
 }
 

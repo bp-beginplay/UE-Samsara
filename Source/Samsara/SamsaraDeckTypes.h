@@ -54,6 +54,10 @@ struct FSamsaraCharacterDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UTexture2D> Icon;
 
+	/** 구매창에 크게 보여 주는 전체 일러스트 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	TSoftObjectPtr<UTexture2D> Illustration;
+
 	/** 캐릭터 설명 (덱 편성 왼쪽 패널) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character", meta = (MultiLine = true))
 	FText Description;

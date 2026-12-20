@@ -1,4 +1,4 @@
-// Samsara - 상점 UI (기획서 BM)
+﻿// Samsara - 상점 UI (기획서 BM)
 // 캐릭터·무기: 기간제(하루 1일 / 주간 7일 / 월간 4주)와 영구제, 스킨·액세서리: 영구제만.
 // 재화(골드)와 가격은 임시 값 (DA_DeckConfig 의 Shop 항목).
 
@@ -30,12 +30,13 @@ protected:
 private:
 	void BuildLayout();
 	void Refresh();
-	void AddItemRow(int32 ItemIndex, const FText& Name, class UTexture2D* Icon, const FText& SubText, FName Id);
+	/** 상품 하나: 정사각형 이미지 버튼 + 이름, 보유 상태. 누르면 구매창 */
+	class UWidget* MakeItemButton(int32 ItemIndex, class UTexture2D* Icon, FName Id);
 	void ShowHint(const FText& Message, bool bError);
 
 	void HandleTabClicked(int32 CategoryIndex);
-	/** Payload = 상품 인덱스 * 4 + 기간 */
-	void HandleBuyClicked(int32 Payload);
+	void HandleItemClicked(int32 ItemIndex);
+	void HandlePurchaseFinished(bool bBought, const FText& Message);
 	void HandleClose(int32 Unused);
 
 	USamsaraGameInstance* GetGI() const;
@@ -50,5 +51,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> HintText;
 	UPROPERTY(Transient) TArray<TObjectPtr<USamsaraButton>> TabButtons;
 
-	FTimerHandle HintTimer;
+	UPROPERTY(Transient) TObjectPtr<class USamsaraPurchaseWidget> PurchasePopup;
 };
