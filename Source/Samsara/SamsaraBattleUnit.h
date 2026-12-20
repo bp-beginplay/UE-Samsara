@@ -26,6 +26,7 @@ public:
 	ASamsaraBattleUnit();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BecomeViewTarget(APlayerController* PC) override;
 
 	// --- 서버에서만 부른다 ---
 
@@ -145,6 +146,9 @@ private:
 	/** 행동을 실행할 때 쓰는 3인칭 카메라 */
 	UPROPERTY(VisibleAnywhere, Category = "Battle")
 	TObjectPtr<USpringArmComponent> CameraArm;
+
+	/** 화면이 이 유닛으로 막 바뀐 뒤 카메라가 회전을 바로 따라가는 남은 시간, 초 */
+	float CameraSnapTime = 0.f;
 
 	UPROPERTY(VisibleAnywhere, Category = "Battle")
 	TObjectPtr<UCameraComponent> Camera;

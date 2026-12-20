@@ -202,9 +202,22 @@ void ASamsaraBattleUnit::MulticastStartMove_Implementation(const TArray<FVector>
 	}
 }
 
+void ASamsaraBattleUnit::BecomeViewTarget(APlayerController* PC)
+{
+	Super::BecomeViewTarget(PC);
+	// 전환 직후 유닛이 이동 방향으로 돌 때 카메라가 뒤늦게 돌아오지 않도록 잠시 바로 따라가게 한다
+	CameraSnapTime = 0.25f;
+	CameraArm->bEnableCameraRotationLag = false;
+}
+
 void ASamsaraBattleUnit::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (CameraSnapTime > 0.f)
+	{
+		CameraSnapTime -= DeltaSeconds;
+		CameraArm->bEnableCameraRotationLag = CameraSnapTime <= 0.f;
+	}
 	TickAttackEffects(DeltaSeconds);
 
 	if (!IsMoving())

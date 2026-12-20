@@ -24,7 +24,6 @@ namespace
 	const FLinearColor BadColor(1.f, 0.1f, 0.1f);
 	const FLinearColor SkillColor(1.f, 0.7f, 0.1f);
 	const FColor MoveAreaColor(30, 200, 90, 52);
-	constexpr float CameraBlendTime = 0.15f;
 }
 
 ASamsaraBattlePlayerController::ASamsaraBattlePlayerController()
@@ -156,7 +155,7 @@ void ASamsaraBattlePlayerController::UpdateView(const ASamsaraBattleGameState& B
 	}
 	if (GetViewTarget() != Desired)
 	{
-		SetViewTargetWithBlend(Desired, CameraBlendTime, VTBlend_Cubic);
+		SetViewTarget(Desired); // 보간 없이 바로 전환한다
 	}
 }
 
