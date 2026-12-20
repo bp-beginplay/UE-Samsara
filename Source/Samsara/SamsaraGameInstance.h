@@ -54,6 +54,8 @@ public:
 	static FName MakeShopKey(ESamsaraShopCategory Category, FName Id);
 	/** 보유 중이면 만료 시각(UTC, 영구는 FDateTime::MaxValue), 아니면 false. 기간이 지난 것은 보유 아님 */
 	bool GetOwnedUntil(ESamsaraShopCategory Category, FName Id, FDateTime& OutUntil) const;
+	/** 지금 보유 중인지 (덱 편성에는 보유한 캐릭터·무기만 넣을 수 있다) */
+	bool IsOwned(ESamsaraShopCategory Category, FName Id) const { FDateTime Until; return GetOwnedUntil(Category, Id, Until); }
 	/** 산다. 기간제는 이미 보유 중이면 남은 기간에 더해진다. 실패하면 false와 이유 */
 	bool Buy(ESamsaraShopCategory Category, FName Id, ESamsaraRentalPeriod Period, FText& OutError);
 	static FTimespan GetRentalDuration(ESamsaraRentalPeriod Period);

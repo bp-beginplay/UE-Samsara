@@ -669,6 +669,12 @@ void USamsaraDeckEditWidget::RefreshSlots()
 		// 캐릭터 (누르면 이 칸 선택). 캐릭터가 있으면 우측 상단에 X (칸 비우기)
 		USamsaraButton* CharacterButton = MakeImageButton(Character ? Character->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleSlotClicked);
 		CharacterButton->SetToolTipText(Character ? Character->DisplayName : FText::GetEmpty());
+		// 기간이 끝나 보유하지 않게 된 캐릭터는 흐리게 (빼거나 상점에서 다시 산다)
+		if (Character && !GI->IsOwned(ESamsaraShopCategory::Character, Character->Id))
+		{
+			CharacterButton->SetRenderOpacity(0.35f);
+			CharacterButton->SetToolTipText(FText::Format(LOCTEXT("SlotNotOwned", "{0} (미보유: 상점에서 구매)"), Character->DisplayName));
+		}
 		Column->AddChildToVerticalBox(MakeSquare(CharacterButton, SlotPortraitSize,
 			Character ? MakeRemoveButton(SlotIndex, &USamsaraDeckEditWidget::HandleSlotClear) : nullptr));
 
@@ -682,6 +688,11 @@ void USamsaraDeckEditWidget::RefreshSlots()
 		// 장착 무기 (누르면 이 칸 선택). 무기가 있으면 우측 상단에 X (무기만 빼기)
 		USamsaraButton* WeaponButton = MakeImageButton(Weapon ? Weapon->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleSlotClicked);
 		WeaponButton->SetToolTipText(Weapon ? Weapon->DisplayName : FText::GetEmpty());
+		if (Weapon && !GI->IsOwned(ESamsaraShopCategory::Weapon, Weapon->Id))
+		{
+			WeaponButton->SetRenderOpacity(0.35f);
+			WeaponButton->SetToolTipText(FText::Format(LOCTEXT("SlotNotOwned", "{0} (미보유: 상점에서 구매)"), Weapon->DisplayName));
+		}
 		if (UHorizontalBoxSlot* WeaponSlot = Bottom->AddChildToHorizontalBox(MakeSquare(WeaponButton, SmallSize,
 			Weapon ? MakeRemoveButton(SlotIndex, &USamsaraDeckEditWidget::HandleWeaponClear) : nullptr)))
 		{
@@ -841,8 +852,11 @@ void USamsaraDeckEditWidget::RefreshLists()
 		const FName Id = Config->Characters.IsValidIndex(Button->Payload) ? Config->Characters[Button->Payload].Id : NAME_None;
 		const bool bInDeck = Deck->Slots.ContainsByPredicate([Id](const FSamsaraDeckSlot& S) { return S.CharacterId == Id; });
 		Button->SetHighlighted(bInDeck);
-		// 이미 덱에 들어간 캐릭터는 다시 고를 수 없게 비활성
-		const bool bCanPick = !bInDeck || Config->bAllowDuplicateCharacters;
+		// 보유하지 않은 캐릭터와 이미 덱에 들어간 캐릭터는 고를 수 없게 비활성
+		const bool bOwned = GI->IsOwned(ESamsaraShopCategory::Character, Id);
+		const FText Name = Config->Characters.IsValidIndex(Button->Payload) ? Config->Characters[Button->Payload].DisplayName : FText::GetEmpty();
+		Button->SetToolTipText(bOwned ? Name : FText::Format(LOCTEXT("ListNotOwned", "{0} (미보유: 상점에서 구매)"), Name));
+		const bool bCanPick = bOwned && (!bInDeck || Config->bAllowDuplicateCharacters);
 		Button->SetIsEnabled(bCanPick);
 		Button->SetRenderOpacity(bCanPick ? 1.f : 0.35f);
 	}
@@ -859,14 +873,17 @@ void USamsaraDeckEditWidget::RefreshLists()
 		const FSamsaraWeaponDef& Weapon = Config->Weapons[Button->Payload];
 		Button->SetHighlighted(Selected && !Selected->WeaponId.IsNone() && Weapon.Id == Selected->WeaponId);
 		// 무기 개수 제한 (이 덱 안에서만 센다): 남은 개수를 표시하고, 다 쓰면 비활성
-		const int32 Remaining = Weapon.Count - USamsaraDeckConfig::CountEquipped(*Deck, Weapon.Id);
+		// 보유하지 않은 무기는 개수 0
+		const bool bOwned = GI->IsOwned(ESamsaraShopCategory::Weapon, Weapon.Id);
+		Button->SetToolTipText(bOwned ? MakeWeaponTooltip(Weapon) : FText::Format(LOCTEXT("ListNotOwned", "{0} (미보유: 상점에서 구매)"), MakeWeaponTooltip(Weapon)));
+		const int32 Remaining = (bOwned ? Weapon.Count : 0) - USamsaraDeckConfig::CountEquipped(*Deck, Weapon.Id);
 		const bool bSelectedHasIt = Selected && Selected->WeaponId == Weapon.Id;
 		if (const TObjectPtr<UTextBlock>* CountText = WeaponCountTexts.Find(Button->Payload))
 		{
 			(*CountText)->SetText(FText::AsNumber(FMath::Max(Remaining, 0)));
 			(*CountText)->SetColorAndOpacity(Remaining > 0 ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.4f));
 		}
-		const bool bCanEquip = (!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon)) && (Remaining > 0 || bSelectedHasIt);
+		const bool bCanEquip = bOwned && (!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon)) && (Remaining > 0 || bSelectedHasIt);
 		Button->SetIsEnabled(bCanEquip);
 		Button->SetRenderOpacity(bCanEquip ? 1.f : 0.35f);
 	}

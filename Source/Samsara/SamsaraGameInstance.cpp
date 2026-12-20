@@ -216,7 +216,8 @@ int32 USamsaraGameInstance::AddDeck()
 void USamsaraGameInstance::SetSlotCharacter(int32 DeckIndex, int32 SlotIndex, FName CharacterId)
 {
 	FSamsaraDeckSlot* Slot = GetSlot(DeckIndex, SlotIndex);
-	if (!Slot)
+	// 보유한 캐릭터만 넣을 수 있다
+	if (!Slot || !IsOwned(ESamsaraShopCategory::Character, CharacterId))
 	{
 		return;
 	}
@@ -258,7 +259,7 @@ void USamsaraGameInstance::SetSlotWeapon(int32 DeckIndex, int32 SlotIndex, FName
 	// 무기 개수 제한: 한 덱 안에서 장착 개수가 가진 개수를 넘을 수 없다 (덱마다 따로 센다)
 	const FSamsaraDeck* Deck = Decks.IsValidIndex(DeckIndex) ? &Decks[DeckIndex] : nullptr;
 	const bool bHasSpare = Deck && Weapon && USamsaraDeckConfig::CountEquipped(*Deck, WeaponId, SlotIndex) < Weapon->Count;
-	if (Slot && Character && Weapon && bHasSpare && USamsaraDeckConfig::CanEquip(*Character, *Weapon))
+	if (Slot && Character && Weapon && bHasSpare && USamsaraDeckConfig::CanEquip(*Character, *Weapon) && IsOwned(ESamsaraShopCategory::Weapon, WeaponId))
 	{
 		Slot->WeaponId = WeaponId;
 		NotifyChanged();
