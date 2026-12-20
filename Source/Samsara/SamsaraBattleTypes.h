@@ -39,6 +39,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Turn")
 	float TurnTimeLimit = 30.f;
 
+	/** 선공을 정하는 동전이 도는 시간과, 멈춘 뒤 결과를 보여 주는 시간, 초 (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Turn", meta = (ClampMin = 0.1))
+	float CoinSpinTime = 2.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Turn", meta = (ClampMin = 0))
+	float CoinResultTime = 1.5f;
+
 	/** 속도 1당 이동 거리, m (임시) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Move")
 	float MetersPerSpeed = 1.f;

@@ -7,7 +7,9 @@
 #include "SamsaraBattleWidget.generated.h"
 
 class ASamsaraBattleGameState;
+class ASamsaraBattlePlayerController;
 class ASamsaraBattleUnit;
+class UBorder;
 class UButton;
 class UCanvasPanel;
 class UProgressBar;
@@ -53,6 +55,25 @@ private:
 
 	UFUNCTION()
 	void HandleLobbyClicked();
+
+	void BuildCover();
+	/** 로딩과 동전 던지기 동안 화면 전체를 가린다 */
+	void UpdateCover(const ASamsaraBattleGameState* Battle, const ASamsaraBattlePlayerController* Player);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Cover;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> CoverTitle;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> CoverText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> Coin;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> CoinText;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCanvasPanel> Root;

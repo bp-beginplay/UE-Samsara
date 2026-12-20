@@ -103,6 +103,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Battle")
 	FText GetNotice() const;
 
+	/** 이 화면의 로딩이 끝났는지 (상대는 아직일 수 있다) */
+	bool IsBattleReady() const { return bBattleReady; }
+
 	bool HasMovePoint() const { return bHasMovePoint; }
 	bool HasSkillPoint() const { return bHasSkillPoint; }
 
@@ -141,6 +144,10 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerSubmitDeck(const TArray<FSamsaraDeckSlot>& DeckSlots);
 
+	/** 이 화면의 로딩이 끝났다고 서버에 알린다 */
+	UFUNCTION(Server, Reliable)
+	void ServerBattleReady();
+
 	UFUNCTION(Server, Reliable)
 	void ServerExecuteTurn(const FSamsaraTurnOrder& Order);
 
@@ -152,6 +159,8 @@ private:
 	/** 스킬 사거리를 재는 기준 위치 (이동 지점 또는 현재 위치) */
 	FVector GetSkillOrigin() const;
 
+	/** 유닛을 모두 불러오고 화면이 끊기지 않게 되면 준비된 것으로 본다 */
+	void UpdateLoading(const ASamsaraBattleGameState& Battle, float DeltaSeconds);
 	void UpdateVision(const ASamsaraBattleGameState& Battle);
 	void UpdateView(const ASamsaraBattleGameState& Battle);
 	void DrawIndicators(const ASamsaraBattleGameState& Battle);
@@ -177,6 +186,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ASamsaraBattleUnit> SelectedUnit;
+
+	bool bBattleReady = false;
+	float LoadedTime = 0.f;
+	float SmoothTime = 0.f;
 
 	ESamsaraTargeting Targeting = ESamsaraTargeting::None;
 	int32 OrderTurn = 0;

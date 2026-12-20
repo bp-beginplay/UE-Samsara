@@ -124,7 +124,9 @@ void ASamsaraBattleUnit::ApplyCharacter()
 	{
 		Effects = *Found;
 	}
-	LoadedEffects = { const_cast<USamsaraBattleEffects*>(&AllEffects),
+	// 첫 이동이나 공격 때 화면이 끊기지 않도록 로딩 중에 모두 불러 둔다
+	LoadedEffects = { Character.MoveAnimation.LoadSynchronous(), Character.AttackAnimation.LoadSynchronous(), Character.DeathAnimation.LoadSynchronous(),
+		const_cast<USamsaraBattleEffects*>(&AllEffects),
 		Effects.MoveVoice.LoadSynchronous(), Effects.AttackVoice.LoadSynchronous(), Effects.EffortVoice.LoadSynchronous(),
 		Effects.PainVoice.LoadSynchronous(), Effects.HeavyPainVoice.LoadSynchronous(), Effects.GuardVoice.LoadSynchronous(),
 		Effects.DeathVoice.LoadSynchronous(), Effects.AttackSound.LoadSynchronous(), Effects.Trail.LoadSynchronous(),

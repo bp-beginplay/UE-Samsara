@@ -12,7 +12,8 @@ class ASamsaraBattleUnit;
 UENUM(BlueprintType)
 enum class ESamsaraBattlePhase : uint8
 {
-	Waiting,    // 상대 접속 대기
+	Waiting,    // 로딩: 상대 접속과 양쪽의 준비를 기다린다
+	CoinToss,   // 동전을 던져 선공을 정한다 (결과는 CurrentTeam)
 	Input,      // 행동 입력
 	Executing,  // 이동과 스킬 실행
 	Finished,   // 승패 결정 (Winner 가 -1 이면 상대의 연결이 끊긴 것)
@@ -44,6 +45,10 @@ public:
 	UPROPERTY(Replicated)
 	double TurnEndTime = 0.0;
 
+	/** 동전을 던진 서버 시각 */
+	UPROPERTY(Replicated)
+	double CoinTossTime = 0.0;
+
 	/** 실행 중 3인칭으로 보여 줄 유닛. 없으면 탑다운 뷰 */
 	UPROPERTY(Replicated)
 	TObjectPtr<ASamsaraBattleUnit> ViewedUnit;
@@ -57,6 +62,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Battle")
 	float GetTimeLeft() const;
+
+	/** 이 화면에 모든 유닛이 복제되어 모델까지 불러왔는지 */
+	bool AreUnitsLoaded() const;
 
 	ASamsaraBattleUnit* FindUnit(int32 Team, int32 Number) const;
 

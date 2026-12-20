@@ -14,6 +14,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/World.h"
 
 #define LOCTEXT_NAMESPACE "SamsaraBattleUI"
@@ -84,6 +85,97 @@ void USamsaraBattleWidget::BuildLayout()
 		ButtonSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		ButtonSlot->SetAutoSize(true);
 	}
+	BuildCover();
+}
+
+void USamsaraBattleWidget::BuildCover()
+{
+	// 로딩 속도가 달라도 상대 위치가 드러나지 않도록 불투명하게 덮는다
+	Cover = WidgetTree->ConstructWidget<UBorder>();
+	Cover->SetBrushColor(FLinearColor(0.02f, 0.02f, 0.03f, 1.f));
+	Cover->SetPadding(FMargin(0.f));
+	Cover->SetHorizontalAlignment(HAlign_Fill);
+	Cover->SetVerticalAlignment(VAlign_Fill);
+	if (UCanvasPanelSlot* CoverSlot = Root->AddChildToCanvas(Cover))
+	{
+		CoverSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		CoverSlot->SetOffsets(FMargin(0.f));
+		CoverSlot->SetZOrder(100);
+	}
+	UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
+	Cover->SetContent(Canvas);
+
+	auto Place = [Canvas](UWidget* Widget, float Height)
+	{
+		UCanvasPanelSlot* WidgetSlot = Canvas->AddChildToCanvas(Widget);
+		WidgetSlot->SetAnchors(FAnchors(0.5f, Height));
+		WidgetSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		WidgetSlot->SetAutoSize(true);
+		return WidgetSlot;
+	};
+	CoverTitle = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 56, true);
+	Place(CoverTitle, 0.2f);
+	CoverText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 26, true);
+	Place(CoverText, 0.8f);
+
+	Coin = WidgetTree->ConstructWidget<UBorder>();
+	Coin->SetHorizontalAlignment(HAlign_Center);
+	Coin->SetVerticalAlignment(VAlign_Center);
+	Coin->SetVisibility(ESlateVisibility::Collapsed);
+	CoinText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 44, true, FLinearColor(0.08f, 0.06f, 0.03f));
+	Coin->SetContent(CoinText);
+	if (UCanvasPanelSlot* CoinSlot = Place(Coin, 0.52f))
+	{
+		CoinSlot->SetAutoSize(false);
+		CoinSlot->SetSize(FVector2D(220.f, 220.f));
+	}
+}
+
+void USamsaraBattleWidget::UpdateCover(const ASamsaraBattleGameState* Battle, const ASamsaraBattlePlayerController* Player)
+{
+	const bool bCoinToss = Battle && Player && Battle->Phase == ESamsaraBattlePhase::CoinToss;
+	const bool bLoading = !Battle || !Player || Battle->Phase == ESamsaraBattlePhase::Waiting;
+	Cover->SetVisibility(bCoinToss || bLoading ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	Coin->SetVisibility(bCoinToss ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+
+	if (bLoading)
+	{
+		// 유닛은 양쪽 덱이 모두 모인 뒤에 생기므로, 유닛이 없거나 내 준비가 끝났으면 상대를 기다리는 것이다
+		const bool bWaitingOpponent = Battle && Player && (Battle->Units.IsEmpty() || Player->IsBattleReady());
+		CoverTitle->SetText(LOCTEXT("Loading", "로딩 중"));
+		CoverText->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)));
+		CoverText->SetText(bWaitingOpponent ? LOCTEXT("Waiting", "상대를 기다리는 중") : LOCTEXT("LoadingUnits", "전투를 불러오는 중"));
+	}
+	if (!bCoinToss)
+	{
+		return;
+	}
+
+	const float SpinTime = FMath::Max(0.1f, Battle->GetConfig().CoinSpinTime);
+	const float Ratio = FMath::Clamp(static_cast<float>(Battle->GetServerWorldTimeSeconds() - Battle->CoinTossTime) / SpinTime, 0.f, 1.f);
+	const bool bLanded = Ratio >= 1.f;
+	const bool bAlone = GetWorld()->GetNetMode() == NM_Standalone;
+	const int32 FirstTeam = Battle->CurrentTeam;
+	const bool bWin = FirstTeam == (bAlone ? 0 : Player->Team);
+
+	// 앞면은 내가 선공, 뒷면은 후공. 점점 느려지다가 결과 면이 위로 온 채 멈춘다
+	constexpr float HalfTurns = 14.f;
+	const float Angle = (FMath::InterpEaseOut(0.f, HalfTurns, Ratio, 2.f) + (bWin ? 0.f : 1.f)) * UE_PI;
+	const float Facing = FMath::Cos(Angle);
+	const bool bFront = Facing >= 0.f;
+	const FLinearColor Face = bFront ? FLinearColor(1.f, 0.72f, 0.2f) : FLinearColor(0.62f, 0.66f, 0.72f);
+	Coin->SetBrush(FSlateRoundedBoxBrush(Face, 110.f, Face * 0.45f, 10.f));
+	CoinText->SetText(bAlone ? FText::AsNumber(bFront ? 1 : 2) : bFront ? LOCTEXT("First", "선공") : LOCTEXT("Second", "후공"));
+	FWidgetTransform Transform;
+	Transform.Scale = FVector2D(1.f, FMath::Max(0.04f, FMath::Abs(Facing)));
+	Transform.Translation = FVector2D(0.f, -150.f * 4.f * Ratio * (1.f - Ratio));
+	Coin->SetRenderTransform(Transform);
+
+	CoverTitle->SetText(LOCTEXT("CoinToss", "선공 정하기"));
+	CoverText->SetColorAndOpacity(FSlateColor(TextTeamColors[FirstTeam]));
+	CoverText->SetText(!bLanded ? FText::GetEmpty()
+		: bAlone ? FText::Format(LOCTEXT("TeamFirst", "{0} 선공"), TeamName(FirstTeam))
+		: bWin ? LOCTEXT("MineFirst", "내가 먼저 시작합니다") : LOCTEXT("OpponentFirst", "상대가 먼저 시작합니다"));
 }
 
 void USamsaraBattleWidget::BuildUnitLabels(const ASamsaraBattleGameState& Battle)
@@ -144,6 +236,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 
 	const ASamsaraBattleGameState* Battle = GetWorld() ? GetWorld()->GetGameState<ASamsaraBattleGameState>() : nullptr;
 	const ASamsaraBattlePlayerController* Player = GetOwningPlayer<ASamsaraBattlePlayerController>();
+	UpdateCover(Battle, Player);
 	if (!Battle || !Player)
 	{
 		return;
@@ -157,10 +250,9 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 	const bool bAlone = GetWorld()->GetNetMode() == NM_Standalone;
 	const FText TurnName = bAlone ? TeamName(Team)
 		: Team == Player->Team ? LOCTEXT("Mine", "내") : LOCTEXT("Opponent", "상대");
-	TurnText->SetColorAndOpacity(Phase == ESamsaraBattlePhase::Waiting ? FSlateColor(FLinearColor::White) : FSlateColor(TextTeamColors[Team]));
+	TurnText->SetColorAndOpacity(FSlateColor(TextTeamColors[Team]));
 	TurnText->SetText(
 		bFinished ? FText::GetEmpty()
-		: Phase == ESamsaraBattlePhase::Waiting ? LOCTEXT("Waiting", "상대를 기다리는 중")
 		: Phase == ESamsaraBattlePhase::Input ? FText::Format(LOCTEXT("TurnInput", "{0} 턴   {1}초"), TurnName, FMath::CeilToInt(Battle->GetTimeLeft()))
 		: FText::Format(LOCTEXT("TurnExecute", "{0} 턴"), TurnName));
 	NoticeText->SetText(Player->GetNotice());

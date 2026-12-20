@@ -14,6 +14,7 @@ void ASamsaraBattleGameState::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(ASamsaraBattleGameState, TurnNumber);
 	DOREPLIFETIME(ASamsaraBattleGameState, Winner);
 	DOREPLIFETIME(ASamsaraBattleGameState, TurnEndTime);
+	DOREPLIFETIME(ASamsaraBattleGameState, CoinTossTime);
 	DOREPLIFETIME(ASamsaraBattleGameState, ViewedUnit);
 	DOREPLIFETIME(ASamsaraBattleGameState, Units);
 }
@@ -27,6 +28,15 @@ void ASamsaraBattleGameState::BeginPlay()
 	{
 		NavSystem->Build();
 	}
+}
+
+bool ASamsaraBattleGameState::AreUnitsLoaded() const
+{
+	// 서버는 모든 유닛을 한꺼번에 만든다. 아직 복제되지 않은 유닛은 배열에 빈 칸으로 온다
+	return !Units.IsEmpty() && !Units.ContainsByPredicate([](const ASamsaraBattleUnit* Unit)
+	{
+		return !Unit || Unit->GetCharacter().Id.IsNone();
+	});
 }
 
 TArray<ASamsaraBattleUnit*> ASamsaraBattleGameState::GetUnits() const

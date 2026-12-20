@@ -49,7 +49,7 @@ void ASamsaraBattleGameMode::Logout(AController* Exiting)
 			Players[Team] = nullptr;
 			Decks[Team].Reset();
 			const ASamsaraBattleGameState* State = GetGameState<ASamsaraBattleGameState>();
-			if (State && (State->Phase == ESamsaraBattlePhase::Input || State->Phase == ESamsaraBattlePhase::Executing))
+			if (State && !State->Units.IsEmpty() && State->Phase != ESamsaraBattlePhase::Finished)
 			{
 				Finish(INDEX_NONE); // 상대의 연결이 끊기면 승패 없이 끝낸다 (임시)
 			}
@@ -62,7 +62,7 @@ void ASamsaraBattleGameMode::SubmitDeck(ASamsaraBattlePlayerController& Player, 
 {
 	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
 	const USamsaraDeckConfig* DeckConfig = GI ? GI->GetDeckConfig() : nullptr;
-	if (!DeckConfig || Player.Team == INDEX_NONE || Battle().Phase != ESamsaraBattlePhase::Waiting)
+	if (!DeckConfig || Player.Team == INDEX_NONE || !Battle().Units.IsEmpty())
 	{
 		return;
 	}
@@ -127,9 +127,31 @@ void ASamsaraBattleGameMode::TryStartBattle()
 	{
 		return;
 	}
-	SpawnTeam(0, Decks[0]);
-	SpawnTeam(1, bAlone ? Decks[0] : Decks[1]);
-	StartTurn(FMath::RandRange(0, 1)); // 선공은 무작위 (임시)
+	ASamsaraBattleGameState& State = Battle();
+	if (State.Units.IsEmpty())
+	{
+		SpawnTeam(0, Decks[0]);
+		SpawnTeam(1, bAlone ? Decks[0] : Decks[1]);
+		State.ForceNetUpdate();
+	}
+	if (!bReady[0] || (!bAlone && !bReady[1]))
+	{
+		return;
+	}
+
+	// 결과는 서버가 정하고, 각 화면은 같은 시각에 맞춰 동전이 도는 모습만 보여 준다
+	State.CurrentTeam = FMath::RandRange(0, 1);
+	State.CoinTossTime = State.GetServerWorldTimeSeconds();
+	State.Phase = ESamsaraBattlePhase::CoinToss;
+	State.ForceNetUpdate();
+}
+
+void ASamsaraBattleGameMode::SetPlayerReady(const ASamsaraBattlePlayerController& Player)
+{
+	if (Player.Team != INDEX_NONE && !Battle().Units.IsEmpty())
+	{
+		bReady[Player.Team] = true;
+	}
 }
 
 // --- 턴 ---
@@ -259,6 +281,12 @@ void ASamsaraBattleGameMode::Tick(float DeltaSeconds)
 	{
 	case ESamsaraBattlePhase::Waiting:
 		TryStartBattle();
+		break;
+	case ESamsaraBattlePhase::CoinToss:
+		if (Battle().GetServerWorldTimeSeconds() >= Battle().CoinTossTime + Battle().GetConfig().CoinSpinTime + Battle().GetConfig().CoinResultTime)
+		{
+			StartTurn(Battle().CurrentTeam);
+		}
 		break;
 	case ESamsaraBattlePhase::Input:
 		if (Battle().GetTimeLeft() <= 0.f)

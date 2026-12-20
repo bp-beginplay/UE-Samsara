@@ -24,6 +24,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void SubmitDeck(ASamsaraBattlePlayerController& Player, const TArray<FSamsaraDeckSlot>& DeckSlots);
+	/** 이 플레이어의 화면이 전투를 시작할 준비가 되었다 */
+	void SetPlayerReady(const ASamsaraBattlePlayerController& Player);
 	void SubmitOrder(ASamsaraBattlePlayerController& Player, const FSamsaraTurnOrder& Order);
 
 protected:
@@ -45,6 +47,7 @@ private:
 	};
 
 	ASamsaraBattleGameState& Battle() const;
+	/** 양쪽 덱이 모이면 유닛을 만들고, 양쪽 화면이 모두 준비되면 동전을 던진다 */
 	void TryStartBattle();
 	void SpawnTeam(int32 Team, const TArray<FSamsaraDeckSlot>& Members);
 	void StartTurn(int32 Team);
@@ -61,6 +64,7 @@ private:
 
 	TWeakObjectPtr<ASamsaraBattlePlayerController> Players[2];
 	TArray<FSamsaraDeckSlot> Decks[2];
+	bool bReady[2] = { false, false };
 
 	// 실행 상태
 	UPROPERTY(Transient)

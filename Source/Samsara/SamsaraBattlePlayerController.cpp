@@ -99,16 +99,32 @@ void ASamsaraBattlePlayerController::PlayerTick(float DeltaSeconds)
 		SelectedUnit = nullptr;
 		ClearOrder();
 	}
+	UpdateLoading(*Battle, DeltaSeconds);
 	UpdateVision(*Battle);
 	UpdateView(*Battle);
 	DrawIndicators(*Battle);
 }
 
+void ASamsaraBattlePlayerController::UpdateLoading(const ASamsaraBattleGameState& Battle, float DeltaSeconds)
+{
+	if (bBattleReady || Team == INDEX_NONE || !Battle.AreUnitsLoaded())
+	{
+		return;
+	}
+	// 모델을 불러온 직후에는 화면이 끊기므로 로딩 화면 뒤에서 잠시 기다린다. 느린 컴퓨터도 있으니 5초까지만 기다린다
+	LoadedTime += DeltaSeconds;
+	SmoothTime = DeltaSeconds < 0.1f ? SmoothTime + DeltaSeconds : 0.f;
+	if (SmoothTime >= 0.5f || LoadedTime >= 5.f)
+	{
+		bBattleReady = true;
+		ServerBattleReady();
+	}
+}
+
 void ASamsaraBattlePlayerController::UpdateVision(const ASamsaraBattleGameState& Battle)
 {
 	// 혼자 양쪽을 조작할 때는 지금 턴인 팀의 시야로 본다. 전투가 끝나면 모두 보여 준다 (임시)
-	const bool bInBattle = Battle.Phase == ESamsaraBattlePhase::Input || Battle.Phase == ESamsaraBattlePhase::Executing;
-	const int32 ViewTeam = !bInBattle ? INDEX_NONE : GetNetMode() == NM_Standalone ? Battle.CurrentTeam : Team;
+	const int32 ViewTeam = Battle.Phase == ESamsaraBattlePhase::Finished ? INDEX_NONE : GetNetMode() == NM_Standalone ? Battle.CurrentTeam : Team;
 	USamsaraVisionSubsystem* Vision = GetWorld()->GetSubsystem<USamsaraVisionSubsystem>();
 	Vision->UpdateView(ViewTeam);
 
@@ -151,6 +167,14 @@ void ASamsaraBattlePlayerController::ServerSubmitDeck_Implementation(const TArra
 	if (ASamsaraBattleGameMode* GameMode = GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>())
 	{
 		GameMode->SubmitDeck(*this, DeckSlots);
+	}
+}
+
+void ASamsaraBattlePlayerController::ServerBattleReady_Implementation()
+{
+	if (ASamsaraBattleGameMode* GameMode = GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>())
+	{
+		GameMode->SetPlayerReady(*this);
 	}
 }
 
