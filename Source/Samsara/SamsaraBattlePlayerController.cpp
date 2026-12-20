@@ -126,8 +126,15 @@ void ASamsaraBattlePlayerController::UpdateVision(const ASamsaraBattleGameState&
 
 void ASamsaraBattlePlayerController::UpdateView(const ASamsaraBattleGameState& Battle)
 {
-	AActor* Desired = TopDownCamera;
-	if (Battle.ViewedUnit && Battle.ViewedUnit->IsSeen()) // 안 보이는 적의 행동은 따라가지 않는다
+	// 카메라는 우리 팀 유닛이 행동할 때만 따라간다. 상대 유닛의 행동은 지금 보던 화면 그대로 본다
+	// (상대 턴이면 탑다운, 우리 유닛이 공격하던 중에 반격을 받으면 우리 유닛)
+	const int32 ViewTeam = GetNetMode() == NM_Standalone ? Battle.CurrentTeam : Team;
+	AActor* Desired = GetViewTarget();
+	if (!Battle.ViewedUnit)
+	{
+		Desired = TopDownCamera;
+	}
+	else if (Battle.ViewedUnit->Team == ViewTeam)
 	{
 		Desired = Battle.ViewedUnit;
 	}
