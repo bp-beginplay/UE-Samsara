@@ -112,6 +112,18 @@ void USamsaraGameInstance::OpenLobby()
 	UGameplayStatics::OpenLevel(this, FName(*LobbyMap));
 }
 
+bool USamsaraGameInstance::OpenBattle()
+{
+	const FSamsaraDeck* Deck = GetSelectedDeck();
+	if (!Deck || !Deck->Slots.ContainsByPredicate([](const FSamsaraDeckSlot& DeckSlot) { return !DeckSlot.IsEmpty(); }))
+	{
+		return false;
+	}
+	// 전투 맵의 World Settings 에 SamsaraBattleGameMode 가 지정되어 있다.
+	UGameplayStatics::OpenLevel(this, FName(*BattleMap));
+	return true;
+}
+
 USamsaraDeckConfig* USamsaraGameInstance::GetDeckConfig() const
 {
 	if (!CachedConfig)

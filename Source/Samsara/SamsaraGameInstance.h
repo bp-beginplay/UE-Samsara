@@ -28,6 +28,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flow")
 	FString LobbyMap = TEXT("/Game/Maps/L_Lobby");
 
+	/** 전투 맵 경로 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flow")
+	FString BattleMap = TEXT("/Game/Maps/L_Battle");
+
+	/** 로비에서 전투로 이동. 선택한 덱이 비어 있으면 false */
+	UFUNCTION(BlueprintCallable, Category = "Flow")
+	bool OpenBattle();
+
 	/** 로딩화면에서 로비로 이동 */
 	UFUNCTION(BlueprintCallable, Category = "Flow")
 	void OpenLobby();

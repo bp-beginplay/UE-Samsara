@@ -1,5 +1,6 @@
 ﻿#include "SamsaraLobbyWidget.h"
 #include "SamsaraUIStyle.h"
+#include "SamsaraGameInstance.h"
 #include "SamsaraDeckEditWidget.h"
 #include "SamsaraShopWidget.h"
 #include "GameFramework/PlayerController.h"
@@ -164,8 +165,13 @@ void USamsaraLobbyWidget::ReturnToLobby()
 
 void USamsaraLobbyWidget::HandlePvPClicked()
 {
-	// TODO: 매칭 (랜덤 매칭, 방 만들기, 친구 초대, 방에 들어가기) - 이번 범위에서는 미구현
-	ShowNotice(LOCTEXT("PvPNotReady", "PvP는 아직 준비 중입니다."));
+	// TODO: 매칭 (랜덤 매칭, 방 만들기, 친구 초대, 방에 들어가기) - 미구현
+	// 매칭이 생기기 전까지는 한 PC에서 양쪽을 조작하는 시험용 전투로 바로 들어간다 (임시)
+	USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
+	if (!GI || !GI->OpenBattle())
+	{
+		ShowNotice(LOCTEXT("DeckEmpty", "선택한 덱에 캐릭터가 없습니다."));
+	}
 }
 
 void USamsaraLobbyWidget::HandleQuitClicked()

@@ -73,6 +73,16 @@ struct FSamsaraCharacterDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UAnimationAsset> IdleAnimation;
 
+	/** 전투 애니메이션: 이동, 기본공격, 쓰러짐 (비어 있으면 대기 자세 유지 / 쓰러질 때는 사라짐) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Battle")
+	TSoftObjectPtr<UAnimationAsset> MoveAnimation;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Battle")
+	TSoftObjectPtr<UAnimationAsset> AttackAnimation;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Battle")
+	TSoftObjectPtr<UAnimationAsset> DeathAnimation;
+
 	/** 이 캐릭터가 장착할 수 있는 무기 종류 (캐릭터마다 하나) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	ESamsaraWeaponType WeaponType = ESamsaraWeaponType::Blade;
