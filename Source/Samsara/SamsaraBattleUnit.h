@@ -5,11 +5,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "SamsaraBattleEffects.h"
 #include "SamsaraDeckTypes.h"
 #include "SamsaraBattleUnit.generated.h"
 
+class UAudioComponent;
 class UCameraComponent;
 class UCapsuleComponent;
+class UParticleSystemComponent;
 class USkeletalMeshComponent;
 class USpringArmComponent;
 class USamsaraVisionComponent;
@@ -36,8 +39,13 @@ public:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastStartMove(const TArray<FVector>& InPath);
 
-	/** 공격 애니메이션을 재생하고 길이(초)를 돌려준다 */
-	float PlayAttack();
+	/** AimPoint(발밑 높이)로 공격하는 모습을 재생하고 길이(초)를 돌려준다. bSpeak 면 기합 대신 대사를 한다 */
+	float PlayAttack(const FVector& AimPoint, bool bSpeak);
+
+	/** 이 유닛의 공격이 Target 에 맞은 순간의 이펙트와 소리 */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastImpact(ASamsaraBattleUnit* Target, bool bGuard, bool bCritical);
+
 	void PlayIdle();
 
 	void ApplyDamage(int32 Damage);
@@ -90,9 +98,13 @@ public:
 	static constexpr float Radius = 45.f;
 	static constexpr float HalfHeight = 95.f;
 
+	/** 공격 애니메이션에서 쏘는 순간과 맞는 순간 (길이에 대한 비율) */
+	static constexpr float LaunchTime = 0.1f;
+	static constexpr float HitTime = 0.4f;
+
 private:
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastPlayAttack(FVector Location, float Yaw);
+	void MulticastPlayAttack(FVector Location, float Yaw, FVector AimPoint, bool bSpeak);
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastPlayIdle();
@@ -110,6 +122,15 @@ private:
 	void ApplyCharacter();
 	void PlayDeath();
 	void PlayLoop(const TSoftObjectPtr<UAnimationAsset>& Animation);
+
+	// --- 사운드와 이펙트. 이 화면에서 안 보이는 유닛의 것은 재생하지 않는다 ---
+	void PlayVoice(const TSoftObjectPtr<USoundBase>& Voice);
+	void PlaySound(USoundBase* Sound, float Volume = 1.f) const;
+	void PlayHit(const FSamsaraCharacterEffects& Attacker, const FVector& From, bool bGuard, bool bCritical);
+	void TickAttackEffects(float DeltaSeconds);
+	void TickFootsteps();
+	void StopAttackEffects();
+	FVector GetSocketOrChest(FName Socket) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Battle")
 	TObjectPtr<USceneComponent> Root;
@@ -141,6 +162,35 @@ private:
 	/** CharacterId 로 DA_DeckConfig 에서 찾은 정의 */
 	UPROPERTY(Transient)
 	FSamsaraCharacterDef Character;
+
+	/** CharacterId 로 DA_BattleEffects 에서 찾은 사운드와 이펙트 */
+	UPROPERTY(Transient)
+	FSamsaraCharacterEffects Effects;
+
+	/** 재생할 때 멈칫하지 않도록 미리 읽어 둔 에셋 */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> LoadedEffects;
+
+	/** 한 유닛은 한 번에 한마디만 한다 */
+	UPROPERTY(VisibleAnywhere, Category = "Battle")
+	TObjectPtr<UAudioComponent> VoiceAudio;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> TrailEffect;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystemComponent> ProjectileEffect;
+
+	/** 재생 중인 공격. AttackLength 가 0 이면 없음 */
+	float AttackTime = 0.f;
+	float AttackLength = 0.f;
+	bool bLaunched = false;
+	FVector AttackPoint = FVector::ZeroVector;
+	FVector ProjectileStart = FVector::ZeroVector;
+
+	/** 발마다 마지막 걸음 뒤로 가장 높았던 높이와 직전 높이 */
+	float FootPeak[2] = {};
+	float FootHeight[2] = {};
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;

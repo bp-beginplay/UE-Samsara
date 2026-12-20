@@ -3,12 +3,19 @@
 #include "SamsaraVision.h"
 #include "Animation/AnimationAsset.h"
 #include "Camera/CameraComponent.h"
+#include "CascadeFunctionLibrary.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
 
 ASamsaraBattleUnit::ASamsaraBattleUnit()
 {
@@ -48,6 +55,11 @@ ASamsaraBattleUnit::ASamsaraBattleUnit()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(CameraArm);
 	Camera->SetConstraintAspectRatio(false);
+
+	VoiceAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("VoiceAudio"));
+	VoiceAudio->SetupAttachment(Root);
+	VoiceAudio->bAutoActivate = false;
+	VoiceAudio->bAllowSpatialization = false; // 탑다운 카메라가 멀리 있어도 똑같이 들리게 한다
 
 	Vision = CreateDefaultSubobject<USamsaraVisionComponent>(TEXT("Vision"));
 	Vision->BodyRadius = Radius;
@@ -106,6 +118,17 @@ void ASamsaraBattleUnit::ApplyCharacter()
 {
 	Mesh->SetSkeletalMeshAsset(Character.Mesh.LoadSynchronous());
 	PlayLoop(Character.IdleAnimation);
+
+	const USamsaraBattleEffects& AllEffects = USamsaraBattleEffects::Get();
+	if (const FSamsaraCharacterEffects* Found = AllEffects.Characters.Find(CharacterId))
+	{
+		Effects = *Found;
+	}
+	LoadedEffects = { const_cast<USamsaraBattleEffects*>(&AllEffects),
+		Effects.MoveVoice.LoadSynchronous(), Effects.AttackVoice.LoadSynchronous(), Effects.EffortVoice.LoadSynchronous(),
+		Effects.PainVoice.LoadSynchronous(), Effects.HeavyPainVoice.LoadSynchronous(), Effects.GuardVoice.LoadSynchronous(),
+		Effects.DeathVoice.LoadSynchronous(), Effects.AttackSound.LoadSynchronous(), Effects.Trail.LoadSynchronous(),
+		Effects.Muzzle.LoadSynchronous(), Effects.Projectile.LoadSynchronous(), Effects.Impact.LoadSynchronous() };
 }
 
 void ASamsaraBattleUnit::PlayLoop(const TSoftObjectPtr<UAnimationAsset>& Animation)
@@ -132,14 +155,14 @@ void ASamsaraBattleUnit::MulticastPlayIdle_Implementation()
 	}
 }
 
-float ASamsaraBattleUnit::PlayAttack()
+float ASamsaraBattleUnit::PlayAttack(const FVector& AimPoint, bool bSpeak)
 {
-	MulticastPlayAttack(GetActorLocation(), GetActorRotation().Yaw);
+	MulticastPlayAttack(GetActorLocation(), GetActorRotation().Yaw, AimPoint, bSpeak);
 	const UAnimationAsset* Asset = Character.AttackAnimation.LoadSynchronous();
 	return Asset ? Asset->GetPlayLength() : 0.8f;
 }
 
-void ASamsaraBattleUnit::MulticastPlayAttack_Implementation(FVector Location, float Yaw)
+void ASamsaraBattleUnit::MulticastPlayAttack_Implementation(FVector Location, float Yaw, FVector AimPoint, bool bSpeak)
 {
 	// 화면마다 걷는 시간이 조금 다를 수 있으므로 서버 위치에 맞춘다
 	Path.Reset();
@@ -148,7 +171,13 @@ void ASamsaraBattleUnit::MulticastPlayAttack_Implementation(FVector Location, fl
 	if (UAnimationAsset* Asset = Character.AttackAnimation.LoadSynchronous())
 	{
 		Mesh->PlayAnimation(Asset, false);
+		StopAttackEffects();
+		AttackLength = Asset->GetPlayLength();
 	}
+	AttackTime = 0.f;
+	bLaunched = false;
+	AttackPoint = AimPoint + FVector(0.f, 0.f, HalfHeight);
+	PlayVoice(bSpeak ? Effects.AttackVoice : Effects.EffortVoice);
 }
 
 void ASamsaraBattleUnit::FaceTo(const FVector& Location)
@@ -167,12 +196,14 @@ void ASamsaraBattleUnit::MulticastStartMove_Implementation(const TArray<FVector>
 	if (IsMoving())
 	{
 		PlayLoop(Character.MoveAnimation);
+		PlayVoice(Effects.MoveVoice);
 	}
 }
 
 void ASamsaraBattleUnit::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	TickAttackEffects(DeltaSeconds);
 
 	if (!IsMoving())
 	{
@@ -202,6 +233,7 @@ void ASamsaraBattleUnit::Tick(float DeltaSeconds)
 		}
 		SetActorLocation(Location);
 	}
+	TickFootsteps();
 
 	if (!IsMoving())
 	{
@@ -234,6 +266,8 @@ void ASamsaraBattleUnit::OnRep_Health(int32 OldHealth)
 void ASamsaraBattleUnit::PlayDeath()
 {
 	Vision->bGivesSight = false;
+	StopAttackEffects();
+	PlayVoice(Effects.DeathVoice);
 	Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (UAnimationAsset* Asset = Character.DeathAnimation.LoadSynchronous())
 	{
@@ -242,6 +276,172 @@ void ASamsaraBattleUnit::PlayDeath()
 	else
 	{
 		Mesh->SetVisibility(false); // 쓰러지는 애니메이션이 없는 캐릭터
+	}
+}
+
+// --- 사운드와 이펙트 ---
+
+void ASamsaraBattleUnit::PlayVoice(const TSoftObjectPtr<USoundBase>& Voice)
+{
+	USoundBase* Sound = Voice.Get();
+	if (Sound && IsSeen())
+	{
+		VoiceAudio->SetSound(Sound);
+		VoiceAudio->Play();
+	}
+}
+
+void ASamsaraBattleUnit::PlaySound(USoundBase* Sound, float Volume) const
+{
+	if (Sound && IsSeen())
+	{
+		UGameplayStatics::PlaySound2D(this, Sound, Volume, FMath::FRandRange(0.92f, 1.08f)); // 반복이 덜 티 나게 음높이를 조금 바꾼다
+	}
+}
+
+FVector ASamsaraBattleUnit::GetSocketOrChest(FName Socket) const
+{
+	return Mesh->DoesSocketExist(Socket) ? Mesh->GetSocketLocation(Socket) : GetActorLocation() + FVector(0.f, 0.f, HalfHeight);
+}
+
+void ASamsaraBattleUnit::TickAttackEffects(float DeltaSeconds)
+{
+	if (AttackLength <= 0.f)
+	{
+		return;
+	}
+	AttackTime += DeltaSeconds;
+	const float Ratio = AttackTime / AttackLength;
+
+	if (!bLaunched && Ratio >= LaunchTime)
+	{
+		bLaunched = true;
+		PlaySound(Effects.AttackSound.Get());
+		if (IsSeen())
+		{
+			if (UParticleSystem* Muzzle = Effects.Muzzle.Get())
+			{
+				UCascadeFunctionLibrary::SpawnEmitterAttached(Muzzle, Mesh, Effects.MuzzleSocket);
+			}
+			if (UParticleSystem* Trail = Effects.Trail.Get())
+			{
+				TrailEffect = UCascadeFunctionLibrary::SpawnEmitterAttached(Trail, Mesh, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator,
+					EAttachLocation::KeepRelativeOffset, false);
+				if (TrailEffect)
+				{
+					TrailEffect->BeginTrails(Effects.TrailStartSocket, Effects.TrailEndSocket, ETrailWidthMode_FromCentre, 1.f);
+				}
+			}
+			if (UParticleSystem* Projectile = Effects.Projectile.Get())
+			{
+				ProjectileStart = GetSocketOrChest(Effects.MuzzleSocket);
+				ProjectileEffect = UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, Projectile, ProjectileStart,
+					(AttackPoint - ProjectileStart).Rotation(), false);
+			}
+		}
+	}
+
+	if (ProjectileEffect)
+	{
+		const float Flight = (Ratio - LaunchTime) / (HitTime - LaunchTime);
+		ProjectileEffect->SetWorldLocation(FMath::Lerp(ProjectileStart, AttackPoint, FMath::Clamp(Flight, 0.f, 1.f)));
+	}
+	if (Ratio >= HitTime && ProjectileEffect)
+	{
+		ProjectileEffect->DestroyComponent(); // 발사체는 저절로 사라지지 않으므로 맞는 순간 없앤다
+		ProjectileEffect = nullptr;
+	}
+	if (Ratio >= 0.6f)
+	{
+		StopAttackEffects();
+	}
+}
+
+void ASamsaraBattleUnit::StopAttackEffects()
+{
+	if (TrailEffect)
+	{
+		TrailEffect->EndTrails();
+		TrailEffect->bAutoDestroy = true;
+		TrailEffect->DeactivateSystem();
+		TrailEffect = nullptr;
+	}
+	if (ProjectileEffect)
+	{
+		ProjectileEffect->DestroyComponent();
+		ProjectileEffect = nullptr;
+	}
+	AttackLength = 0.f;
+}
+
+void ASamsaraBattleUnit::MulticastImpact_Implementation(ASamsaraBattleUnit* Target, bool bGuard, bool bCritical)
+{
+	if (Target)
+	{
+		Target->PlayHit(Effects, GetActorLocation(), bGuard, bCritical);
+	}
+}
+
+void ASamsaraBattleUnit::PlayHit(const FSamsaraCharacterEffects& Attacker, const FVector& From, bool bGuard, bool bCritical)
+{
+	if (!IsSeen())
+	{
+		return;
+	}
+	if (UParticleSystem* Impact = Attacker.Impact.Get())
+	{
+		const FVector Toward = (From - GetActorLocation()).GetSafeNormal2D();
+		const FVector Location = GetActorLocation() + FVector(0.f, 0.f, HalfHeight * 1.2f) + Toward * Radius * 0.5f;
+		UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, Impact, Location, Toward.Rotation());
+	}
+	PlaySound(USamsaraBattleEffects::Get().HitSound);
+	if (IsAlive()) // 쓰러졌으면 쓰러지는 목소리가 나온다
+	{
+		PlayVoice(bGuard ? Effects.GuardVoice : bCritical ? Effects.HeavyPainVoice : Effects.PainVoice);
+	}
+}
+
+void ASamsaraBattleUnit::TickFootsteps()
+{
+	if (!Effects.bFootsteps)
+	{
+		return;
+	}
+
+	// 애니메이션에 발자국 표시가 없어서, 들렸던 발이 내려오다 멈추는 순간을 찾는다
+	constexpr float MinDrop = 6.f;
+	static const FName Feet[] = { TEXT("foot_l"), TEXT("foot_r") };
+	for (int32 Foot = 0; Foot < 2; ++Foot)
+	{
+		const FVector Location = Mesh->GetBoneLocation(Feet[Foot]);
+		const float Height = Location.Z - GetActorLocation().Z;
+		const bool bStopped = Height >= FootHeight[Foot] - 0.2f;
+		FootPeak[Foot] = FMath::Max(FootPeak[Foot], Height);
+		FootHeight[Foot] = Height;
+		if (!bStopped || FootPeak[Foot] - Height < MinDrop)
+		{
+			continue;
+		}
+		FootPeak[Foot] = Height;
+
+		const USamsaraBattleEffects& Common = USamsaraBattleEffects::Get();
+		PlaySound(Common.FootstepSound, Common.FootstepVolume);
+		PlaySound(Common.ClothSound);
+		if (Common.FootstepEffect && IsSeen())
+		{
+			const FVector Ground(Location.X, Location.Y, GetActorLocation().Z + 2.f);
+			TWeakObjectPtr<UParticleSystemComponent> Dust = UCascadeFunctionLibrary::SpawnEmitterAtLocation(this, Common.FootstepEffect, Ground,
+				GetActorRotation(), FVector(Common.FootstepEffectScale));
+			// 계속 나오는 이펙트라도 걸음마다 잠깐만 나오게 한다
+			FTimerHandle Timer;
+			GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateLambda([Dust]()
+			{
+				if (Dust.IsValid())
+				{
+					Dust->DeactivateSystem();
+				}
+			}), 0.2f, false);
+		}
 	}
 }
 

@@ -339,7 +339,7 @@ void ASamsaraBattleGameMode::TickExecution(float DeltaSeconds)
 	if (bAttackPlaying)
 	{
 		AttackTime += DeltaSeconds;
-		if (!bHitDone && AttackTime >= AttackLength * 0.4f)
+		if (!bHitDone && AttackTime >= AttackLength * ASamsaraBattleUnit::HitTime)
 		{
 			bHitDone = true;
 			const FAttackStep Step = AttackQueue[0]; // 반격이 대기열에 끼어들 수 있어 복사해 둔다
@@ -383,7 +383,7 @@ void ASamsaraBattleGameMode::TickExecution(float DeltaSeconds)
 		}
 		Battle().ViewedUnit = Attacker;
 		Battle().ForceNetUpdate();
-		AttackLength = FMath::Max(0.3f, Attacker->PlayAttack());
+		AttackLength = FMath::Max(0.3f, Attacker->PlayAttack(Target ? Target->GetFootLocation() : SkillPoint, Step.Kind == EAttackKind::Main));
 		AttackTime = 0.f;
 		bHitDone = false;
 		bAttackPlaying = true;
@@ -426,6 +426,7 @@ void ASamsaraBattleGameMode::ResolveAttack(const FAttackStep& Step)
 	const float Element = USamsaraBattleConfig::GetElementMultiplier(Attacker->GetCharacter().Element, Target->GetCharacter().Element);
 	const int32 Damage = Battle().GetConfig().CalcDamage(Attacker->Attack, Target->Defense, Element, bCritical, bWeakness, Reaction == ESamsaraReaction::Guard);
 	Target->ApplyDamage(Damage);
+	Attacker->MulticastImpact(Target, Reaction == ESamsaraReaction::Guard, bCritical);
 
 	FString Text = FString::Printf(TEXT("-%d"), Damage);
 	if (Reaction == ESamsaraReaction::Guard) Text = TEXT("방어 ") + Text;
