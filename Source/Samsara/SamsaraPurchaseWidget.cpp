@@ -1,4 +1,4 @@
-#include "SamsaraPurchaseWidget.h"
+﻿#include "SamsaraPurchaseWidget.h"
 #include "SamsaraButton.h"
 #include "SamsaraGameInstance.h"
 #include "SamsaraUIStyle.h"
@@ -17,8 +17,8 @@
 
 namespace
 {
-	constexpr float CharacterArtSize = 520.f;
-	constexpr float WeaponArtSize = 260.f;
+	constexpr float CharacterArtHeight = 660.f;
+	constexpr float WeaponArtHeight = 260.f;
 
 	FText PurchasePeriodName(int32 PeriodIndex)
 	{
@@ -62,7 +62,7 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 
 	FText Name = FText::FromName(ItemId);
 	UTexture2D* Art = nullptr;
-	float ArtSize = WeaponArtSize;
+	float ArtHeight = WeaponArtHeight;
 	if (Category == ESamsaraShopCategory::Character)
 	{
 		if (const FSamsaraCharacterDef* Def = Config->FindCharacter(ItemId))
@@ -73,7 +73,7 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 			{
 				Art = Def->Icon.LoadSynchronous(); // 일러스트가 아직 없으면 얼굴 이미지
 			}
-			ArtSize = CharacterArtSize;
+			ArtHeight = CharacterArtHeight;
 		}
 	}
 	else if (const FSamsaraWeaponDef* Def = Config->FindWeapon(ItemId))
@@ -102,8 +102,8 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
 		Picture->SetBrushFromTexture(Art);
 		USizeBox* ArtBox = WidgetTree->ConstructWidget<USizeBox>();
-		ArtBox->SetWidthOverride(ArtSize);
-		ArtBox->SetHeightOverride(ArtSize);
+		ArtBox->SetWidthOverride(ArtHeight * Art->GetSizeX() / FMath::Max(1, Art->GetSizeY())); // 원본 비율 그대로 (잘리지 않게)
+		ArtBox->SetHeightOverride(ArtHeight);
 		ArtBox->SetContent(Picture);
 		AddLine(ArtBox, 0.f);
 	}
