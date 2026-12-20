@@ -26,6 +26,7 @@ void USamsaraVisionComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(USamsaraVisionComponent, Team);
+	DOREPLIFETIME(USamsaraVisionComponent, SightRange);
 }
 
 void USamsaraVisionComponent::BeginPlay()
@@ -81,6 +82,10 @@ bool USamsaraVisionSubsystem::CanTeamSee(int32 Team, const USamsaraVisionCompone
 			continue;
 		}
 		const FVector Eye = Source->GetEyeLocation();
+		if (FVector::Dist2D(Eye, Center) > Source->SightRange + Target->BodyRadius)
+		{
+			continue;
+		}
 		const FVector Side = FVector::CrossProduct((Center - Eye).GetSafeNormal2D(), FVector::UpVector) * Target->BodyRadius;
 		for (const FVector& Point : { Center, Center + Side, Center - Side })
 		{
@@ -96,7 +101,7 @@ bool USamsaraVisionSubsystem::CanTeamSee(int32 Team, const USamsaraVisionCompone
 void USamsaraVisionSubsystem::UpdateView(int32 ViewTeam)
 {
 	const bool bAll = ViewTeam == INDEX_NONE;
-	TArray<FVector> Eyes;
+	TArray<FVector4> Eyes;
 	TArray<FVector> Bodies;
 	for (const TWeakObjectPtr<USamsaraVisionComponent>& Component : Components)
 	{
@@ -105,7 +110,7 @@ void USamsaraVisionSubsystem::UpdateView(int32 ViewTeam)
 			Component->SetSeen(bAll || CanTeamSee(ViewTeam, Component.Get()));
 			if (!bAll && Component->Team == ViewTeam && Component->bGivesSight)
 			{
-				Eyes.Add(Component->GetEyeLocation());
+				Eyes.Add(FVector4(Component->GetEyeLocation(), Component->SightRange));
 			}
 			else if (!bAll && Component->bSeen)
 			{
@@ -135,12 +140,11 @@ void USamsaraVisionSubsystem::UpdateView(int32 ViewTeam)
 	}
 }
 
-void USamsaraVisionSubsystem::AddSightTriangles(const FVector& Eye, TArray<FVector2D>& OutVertices) const
+void USamsaraVisionSubsystem::AddSightTriangles(const FVector& Eye, float Range, TArray<FVector2D>& OutVertices) const
 {
 	constexpr int32 Rays = 360;
 	constexpr int32 RefineSteps = 6;
 	constexpr float EdgeGap = 50.f;
-	const float MaxDistance = MaskWorldSize * 1.5f;
 
 	struct FRay
 	{
@@ -150,14 +154,14 @@ void USamsaraVisionSubsystem::AddSightTriangles(const FVector& Eye, TArray<FVect
 	TSet<const UPrimitiveComponent*> Walls;
 	auto Cast = [&](double Angle)
 	{
-		const FVector End = Eye + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * MaxDistance;
+		const FVector End = Eye + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Range;
 		FHitResult Hit;
 		if (GetWorld()->LineTraceSingleByObjectType(Hit, Eye, End, WallQuery))
 		{
 			Walls.Add(Hit.GetComponent());
 			return FRay{ Angle, Hit.Distance };
 		}
-		return FRay{ Angle, MaxDistance };
+		return FRay{ Angle, Range };
 	};
 	auto AddTriangle = [&](const FRay& A, const FRay& B)
 	{
@@ -213,12 +217,12 @@ void USamsaraVisionSubsystem::AddSightTriangles(const FVector& Eye, TArray<FVect
 	}
 }
 
-void USamsaraVisionSubsystem::DrawMask(const TArray<FVector>& Eyes, const TArray<FVector>& Bodies)
+void USamsaraVisionSubsystem::DrawMask(const TArray<FVector4>& Eyes, const TArray<FVector>& Bodies)
 {
 	TArray<FVector2D> Vertices;
-	for (const FVector& Eye : Eyes)
+	for (const FVector4& Eye : Eyes)
 	{
-		AddSightTriangles(Eye, Vertices);
+		AddSightTriangles(FVector(Eye), Eye.W, Vertices);
 	}
 	for (const FVector& Body : Bodies)
 	{

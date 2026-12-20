@@ -113,6 +113,7 @@ void ASamsaraBattleGameMode::SpawnTeam(int32 Team, const TArray<FSamsaraDeckSlot
 		if (ASamsaraBattleUnit* Unit = GetWorld()->SpawnActor<ASamsaraBattleUnit>(Location, FRotator(0.f, Team == 0 ? 0.f : 180.f, 0.f), Params))
 		{
 			Unit->Setup(*DeckConfig->FindCharacter(Members[Index].CharacterId), DeckConfig->FindWeapon(Members[Index].WeaponId), Team, Index + 1);
+			Unit->SetSightRange(Battle().GetConfig().VisionRange * 100.f);
 			Battle().Units.Add(Unit);
 		}
 	}

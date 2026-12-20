@@ -1,5 +1,5 @@
 // Samsara - 시야 (fog of war)
-// 벽(WorldStatic) 뒤는 보이지 않는다. 같은 팀의 시야 컴포넌트는 시야를 공유한다.
+// 벽(WorldStatic) 뒤와 최대 시야 거리 밖은 보이지 않는다. 같은 팀의 시야 컴포넌트는 시야를 공유한다.
 // 유닛이 아닌 오브젝트도 USamsaraVisionComponent 를 붙이고 Team 을 정하면 시야를 주고, 상대에게는 벽 뒤에서 숨겨진다.
 
 #pragma once
@@ -27,6 +27,10 @@ public:
 	/** 같은 편에게 시야를 주는지 (쓰러진 유닛은 주지 않는다) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision")
 	bool bGivesSight = true;
+
+	/** 최대 시야 거리, cm */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "Vision")
+	float SightRange = 1500.f;
 
 	/** 시야를 재는 높이, cm. 이보다 낮은 벽은 시야를 막지 않는다 (임시) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision")
@@ -77,16 +81,16 @@ private:
 	friend class USamsaraVisionComponent;
 
 	/** Bodies: 보이는 상대의 위치. 몸의 일부만 보여도 어둡게 그려지지 않도록 그 자리를 밝힌다 */
-	void DrawMask(const TArray<FVector>& Eyes, const TArray<FVector>& Bodies);
-	void AddSightTriangles(const FVector& Eye, TArray<FVector2D>& OutVertices) const;
+	void DrawMask(const TArray<FVector4>& Eyes, const TArray<FVector>& Bodies);
+	void AddSightTriangles(const FVector& Eye, float Range, TArray<FVector2D>& OutVertices) const;
 
 	TArray<TWeakObjectPtr<USamsaraVisionComponent>> Components;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextureRenderTarget2D> Mask;
 
-	/** 마지막으로 그린 시야 위치. 그대로면 다시 그리지 않는다 */
-	TArray<FVector> DrawnEyes;
+	/** 마지막으로 그린 시야 위치(XYZ)와 거리(W). 그대로면 다시 그리지 않는다 */
+	TArray<FVector4> DrawnEyes;
 	TArray<FVector> DrawnBodies;
 	bool bDrawnAll = false;
 };

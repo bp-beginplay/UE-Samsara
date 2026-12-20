@@ -29,6 +29,9 @@ public:
 	/** 캐릭터 정의와 장착 무기로 스탯과 모델을 정한다 */
 	void Setup(const FSamsaraCharacterDef& InCharacter, const FSamsaraWeaponDef* Weapon, int32 InTeam, int32 InNumber);
 
+	/** 최대 시야 거리, cm */
+	void SetSightRange(float Range);
+
 	/** 경로를 따라 걷는다 */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastStartMove(const TArray<FVector>& InPath);

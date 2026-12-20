@@ -43,6 +43,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Move")
 	float MetersPerSpeed = 1.f;
 
+	/** 유닛의 최대 시야 거리, m (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vision", meta = (ClampMin = 0))
+	float VisionRange = 15.f;
+
 	/** 기본공격 사거리, m (임시): 원거리와 신기 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack")
 	float RangedAttackRange = 10.f;

@@ -81,6 +81,11 @@ void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FS
 	ApplyCharacter();
 }
 
+void ASamsaraBattleUnit::SetSightRange(float Range)
+{
+	Vision->SightRange = Range;
+}
+
 bool ASamsaraBattleUnit::IsSeen() const
 {
 	return Vision->IsSeen();
