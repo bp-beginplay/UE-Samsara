@@ -24,7 +24,7 @@ namespace
 	const FLinearColor BadColor(1.f, 0.1f, 0.1f);
 	const FLinearColor SkillColor(1.f, 0.7f, 0.1f);
 	const FColor MoveAreaColor(30, 200, 90, 52);
-	constexpr float CameraBlendTime = 0.4f;
+	constexpr float CameraBlendTime = 0.15f;
 }
 
 ASamsaraBattlePlayerController::ASamsaraBattlePlayerController()

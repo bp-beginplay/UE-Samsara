@@ -213,7 +213,7 @@ void ASamsaraBattleGameMode::SubmitOrder(ASamsaraBattlePlayerController& Player,
 	AttackQueue.Reset();
 	bSkillStarted = false;
 	bAttackPlaying = false;
-	EndDelay = 0.8f;
+	EndDelay = 0.4f;
 
 	State.Phase = ESamsaraBattlePhase::Executing;
 	State.ViewedUnit = Unit;
