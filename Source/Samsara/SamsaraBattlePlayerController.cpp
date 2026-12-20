@@ -1,54 +1,160 @@
 #include "SamsaraBattlePlayerController.h"
 #include "SamsaraBattleGameMode.h"
+#include "SamsaraBattleGameState.h"
 #include "SamsaraBattleUnit.h"
+#include "SamsaraBattleWidget.h"
+#include "SamsaraGameInstance.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/LineBatchComponent.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 
-void ASamsaraBattlePlayerController::BeginPlay()
+#define LOCTEXT_NAMESPACE "SamsaraBattle"
+
+namespace
 {
-	Super::BeginPlay();
+	const FLinearColor RingTeamColors[] = { FLinearColor(0.1f, 0.4f, 1.f), FLinearColor(1.f, 0.15f, 0.1f) };
+	const FLinearColor OkColor(0.1f, 1.f, 0.3f);
+	const FLinearColor BadColor(1.f, 0.1f, 0.1f);
+	const FLinearColor SkillColor(1.f, 0.7f, 0.1f);
+	constexpr float CameraBlendTime = 0.4f;
+}
 
+ASamsaraBattlePlayerController::ASamsaraBattlePlayerController()
+{
+	// 카메라는 UpdateView 가 정한다
+	bAutoManageActiveCameraTarget = false;
+}
+
+void ASamsaraBattlePlayerController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ASamsaraBattlePlayerController, Team);
+}
+
+ASamsaraBattleGameState* ASamsaraBattlePlayerController::GetBattle() const
+{
+	return GetWorld()->GetGameState<ASamsaraBattleGameState>();
+}
+
+void ASamsaraBattlePlayerController::SetupLocal()
+{
 	bShowMouseCursor = true;
 	FInputModeGameAndUI InputMode;
 	InputMode.SetHideCursorDuringCapture(false);
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(InputMode);
+
+	// 지면 표시용 선. 컨트롤러 자신은 숨겨진 액터라 별도 액터에 붙인다
+	AActor* LineActor = GetWorld()->SpawnActor<AActor>();
+	Lines = NewObject<ULineBatchComponent>(LineActor);
+	LineActor->SetRootComponent(Lines);
+	Lines->RegisterComponent();
+
+	TopDownCamera = GetWorld()->SpawnActor<ACameraActor>(TopDownLocation, TopDownRotation);
+	TopDownCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
+	TopDownCamera->GetCameraComponent()->SetFieldOfView(TopDownFOV);
+	SetViewTarget(TopDownCamera);
+
+	BattleWidget = CreateWidget<USamsaraBattleWidget>(this, USamsaraBattleWidget::StaticClass());
+	BattleWidget->AddToViewport();
+
+	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	ServerSubmitDeck(Deck ? Deck->Slots : TArray<FSamsaraDeckSlot>());
 }
 
-ASamsaraBattleGameMode* ASamsaraBattlePlayerController::GetBattle() const
+void ASamsaraBattlePlayerController::PlayerTick(float DeltaSeconds)
 {
-	return GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>();
+	Super::PlayerTick(DeltaSeconds);
+
+	if (!TopDownCamera)
+	{
+		SetupLocal();
+	}
+	const ASamsaraBattleGameState* Battle = GetBattle();
+	if (!Battle)
+	{
+		return; // 아직 복제되지 않았다
+	}
+	if (OrderTurn != Battle->TurnNumber)
+	{
+		OrderTurn = Battle->TurnNumber;
+		SelectedUnit = nullptr;
+		ClearOrder();
+	}
+	UpdateView(*Battle);
+	DrawIndicators(*Battle);
 }
+
+void ASamsaraBattlePlayerController::UpdateView(const ASamsaraBattleGameState& Battle)
+{
+	AActor* Desired = TopDownCamera;
+	if (Battle.ViewedUnit)
+	{
+		Desired = Battle.ViewedUnit;
+	}
+	if (GetViewTarget() != Desired)
+	{
+		SetViewTargetWithBlend(Desired, CameraBlendTime, VTBlend_Cubic);
+	}
+}
+
+// --- 서버로 보내기 ---
+
+void ASamsaraBattlePlayerController::ServerSubmitDeck_Implementation(const TArray<FSamsaraDeckSlot>& DeckSlots)
+{
+	if (ASamsaraBattleGameMode* GameMode = GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>())
+	{
+		GameMode->SubmitDeck(*this, DeckSlots);
+	}
+}
+
+void ASamsaraBattlePlayerController::ServerExecuteTurn_Implementation(const FSamsaraTurnOrder& Order)
+{
+	if (ASamsaraBattleGameMode* GameMode = GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>())
+	{
+		GameMode->SubmitOrder(*this, Order);
+	}
+}
+
+void ASamsaraBattlePlayerController::ClientShowNotice_Implementation(const FText& Text)
+{
+	ShowNotice(Text);
+}
+
+void ASamsaraBattlePlayerController::ClientReturnToLobby_Implementation()
+{
+	ReturnToLobby();
+}
+
+// --- 입력 ---
 
 void ASamsaraBattlePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
-	auto Bind = [this](const FKey& Key, TFunction<void(ASamsaraBattleGameMode&)> Action)
+	auto Bind = [this](const FKey& Key, TFunction<void()> Action)
 	{
 		FInputKeyBinding Binding(FInputChord(Key), IE_Pressed);
-		Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this, [this, Action]()
-		{
-			if (ASamsaraBattleGameMode* Battle = GetBattle())
-			{
-				Action(*Battle);
-			}
-		});
+		Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this, [Action]() { Action(); });
 		InputComponent->KeyBindings.Add(MoveTemp(Binding));
 	};
 
 	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Numbers); ++Index)
 	{
-		Bind(Numbers[Index], [Index](ASamsaraBattleGameMode& Battle) { Battle.SelectUnit(Index + 1); });
+		Bind(Numbers[Index], [this, Index]() { SelectUnit(Index + 1); });
 	}
-	Bind(EKeys::Q, [](ASamsaraBattleGameMode& Battle) { Battle.BeginMoveTargeting(); });
-	Bind(EKeys::F, [](ASamsaraBattleGameMode& Battle) { Battle.BeginSkillTargeting(ESamsaraSkillSlot::Basic); });
-	Bind(EKeys::E, [](ASamsaraBattleGameMode& Battle) { Battle.BeginSkillTargeting(ESamsaraSkillSlot::SkillE); });
-	Bind(EKeys::R, [](ASamsaraBattleGameMode& Battle) { Battle.BeginSkillTargeting(ESamsaraSkillSlot::SkillR); });
-	Bind(EKeys::T, [](ASamsaraBattleGameMode& Battle) { Battle.BeginSkillTargeting(ESamsaraSkillSlot::Ultimate); });
-	Bind(EKeys::SpaceBar, [](ASamsaraBattleGameMode& Battle) { Battle.ExecuteTurn(); });
-	Bind(EKeys::LeftMouseButton, [this](ASamsaraBattleGameMode&) { HandleClick(); });
+	Bind(EKeys::Q, [this]() { BeginMoveTargeting(); });
+	Bind(EKeys::F, [this]() { BeginSkillTargeting(ESamsaraSkillSlot::Basic); });
+	Bind(EKeys::E, [this]() { BeginSkillTargeting(ESamsaraSkillSlot::SkillE); });
+	Bind(EKeys::R, [this]() { BeginSkillTargeting(ESamsaraSkillSlot::SkillR); });
+	Bind(EKeys::T, [this]() { BeginSkillTargeting(ESamsaraSkillSlot::Ultimate); });
+	Bind(EKeys::SpaceBar, [this]() { ExecuteTurn(); });
+	Bind(EKeys::LeftMouseButton, [this]() { HandleClick(); });
 }
 
 bool ASamsaraBattlePlayerController::GetPointUnderCursor(FVector& OutPoint) const
@@ -66,9 +172,264 @@ bool ASamsaraBattlePlayerController::GetPointUnderCursor(FVector& OutPoint) cons
 void ASamsaraBattlePlayerController::HandleClick()
 {
 	FVector Point;
-	ASamsaraBattleGameMode* Battle = GetBattle();
-	if (Battle && Battle->GetTargeting() != ESamsaraTargeting::None && GetPointUnderCursor(Point))
+	if (Targeting != ESamsaraTargeting::None && GetPointUnderCursor(Point))
 	{
-		Battle->ConfirmPoint(Point);
+		ConfirmPoint(Point);
 	}
 }
+
+// --- 턴 조작 ---
+
+bool ASamsaraBattlePlayerController::CanCommand() const
+{
+	const ASamsaraBattleGameState* Battle = GetBattle();
+	return Battle && Battle->Phase == ESamsaraBattlePhase::Input
+		&& (Team == Battle->CurrentTeam || GetNetMode() == NM_Standalone);
+}
+
+void ASamsaraBattlePlayerController::ClearOrder()
+{
+	Targeting = ESamsaraTargeting::None;
+	bHasMovePoint = false;
+	bHasSkillPoint = false;
+	MovePath.Reset();
+}
+
+FVector ASamsaraBattlePlayerController::GetSkillOrigin() const
+{
+	return bHasMovePoint ? MovePath.Last() : SelectedUnit->GetFootLocation();
+}
+
+void ASamsaraBattlePlayerController::SelectUnit(int32 Number)
+{
+	if (!CanCommand())
+	{
+		return;
+	}
+	const ASamsaraBattleGameState* Battle = GetBattle();
+	ASamsaraBattleUnit* Unit = Battle->FindUnit(Battle->CurrentTeam, Number);
+	if (!Unit)
+	{
+		return;
+	}
+	if (!Unit->IsAlive())
+	{
+		ShowNotice(LOCTEXT("DeadUnit", "쓰러진 유닛입니다."));
+	}
+	else if (SelectedUnit != Unit)
+	{
+		SelectedUnit = Unit;
+		ClearOrder();
+	}
+}
+
+void ASamsaraBattlePlayerController::BeginMoveTargeting()
+{
+	if (!CanCommand())
+	{
+		return;
+	}
+	if (!SelectedUnit)
+	{
+		ShowNotice(LOCTEXT("SelectFirst", "숫자키로 유닛을 먼저 고르세요."));
+		return;
+	}
+	// 이동 지점이 바뀌면 사거리 기준도 바뀌므로 스킬 지점도 다시 정한다
+	ClearOrder();
+	Targeting = ESamsaraTargeting::Move;
+}
+
+void ASamsaraBattlePlayerController::BeginSkillTargeting(ESamsaraSkillSlot SkillSlot)
+{
+	if (!CanCommand())
+	{
+		return;
+	}
+	if (!SelectedUnit)
+	{
+		ShowNotice(LOCTEXT("SelectFirst", "숫자키로 유닛을 먼저 고르세요."));
+		return;
+	}
+	if (SkillSlot != ESamsaraSkillSlot::Basic)
+	{
+		// 일반스킬과 궁극기의 내용은 기획 미정
+		ShowNotice(LOCTEXT("SkillUndecided", "아직 정해지지 않은 스킬입니다."));
+		return;
+	}
+	bHasSkillPoint = false;
+	Targeting = ESamsaraTargeting::Skill;
+}
+
+bool ASamsaraBattlePlayerController::ConfirmPoint(FVector Point)
+{
+	if (!CanCommand() || !SelectedUnit)
+	{
+		return false;
+	}
+
+	if (Targeting == ESamsaraTargeting::Move)
+	{
+		TArray<FVector> Path;
+		bool bInRange = false;
+		if (!GetBattle()->FindMovePath(*SelectedUnit, Point, Path, bInRange))
+		{
+			ShowNotice(LOCTEXT("CannotReach", "갈 수 없는 지점입니다."));
+			return false;
+		}
+		if (!bInRange)
+		{
+			ShowNotice(LOCTEXT("MoveTooFar", "이동 한도를 넘는 지점입니다."));
+			return false;
+		}
+		MovePath = MoveTemp(Path);
+		bHasMovePoint = true;
+		Targeting = ESamsaraTargeting::None;
+		return true;
+	}
+
+	if (Targeting == ESamsaraTargeting::Skill)
+	{
+		if (FVector::Dist2D(GetSkillOrigin(), Point) > GetBattle()->GetBasicRange(*SelectedUnit))
+		{
+			ShowNotice(LOCTEXT("SkillTooFar", "스킬 사거리 밖입니다."));
+			return false;
+		}
+		SkillPoint = Point;
+		bHasSkillPoint = true;
+		Targeting = ESamsaraTargeting::None;
+		return true;
+	}
+	return false;
+}
+
+void ASamsaraBattlePlayerController::ExecuteTurn()
+{
+	if (!CanCommand())
+	{
+		return;
+	}
+	if (!SelectedUnit || (!bHasMovePoint && !bHasSkillPoint))
+	{
+		ShowNotice(LOCTEXT("NothingToDo", "이동 지점이나 스킬 지점을 먼저 정하세요."));
+		return;
+	}
+
+	FSamsaraTurnOrder Order;
+	Order.TurnNumber = OrderTurn;
+	Order.UnitNumber = SelectedUnit->Number;
+	Order.bHasMovePoint = bHasMovePoint;
+	Order.MovePoint = bHasMovePoint ? MovePath.Last() : FVector::ZeroVector;
+	Order.bHasSkillPoint = bHasSkillPoint;
+	Order.SkillPoint = SkillPoint;
+	Targeting = ESamsaraTargeting::None;
+	ServerExecuteTurn(Order);
+}
+
+// --- 표시 ---
+
+void ASamsaraBattlePlayerController::DrawRing(const FVector& Center, float RingRadius, const FLinearColor& Color, float Thickness)
+{
+	constexpr int32 Segments = 48;
+	const FVector Base = Center + FVector(0, 0, 5);
+	FVector Previous = Base + FVector(RingRadius, 0, 0);
+	for (int32 Index = 1; Index <= Segments; ++Index)
+	{
+		const float Angle = UE_TWO_PI * Index / Segments;
+		const FVector Next = Base + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * RingRadius;
+		Lines->DrawLine(Previous, Next, Color, SDPG_World, Thickness, 0.f);
+		Previous = Next;
+	}
+}
+
+void ASamsaraBattlePlayerController::DrawIndicators(const ASamsaraBattleGameState& Battle)
+{
+	if (!Lines)
+	{
+		return;
+	}
+	Lines->Flush();
+	if (Battle.Phase != ESamsaraBattlePhase::Input)
+	{
+		return;
+	}
+
+	for (const ASamsaraBattleUnit* Unit : Battle.GetUnits())
+	{
+		if (Unit->IsAlive())
+		{
+			const bool bSelected = Unit == SelectedUnit;
+			DrawRing(Unit->GetFootLocation(), bSelected ? 80.f : 55.f, RingTeamColors[Unit->Team], bSelected ? 12.f : 5.f);
+		}
+	}
+	if (!SelectedUnit)
+	{
+		return;
+	}
+
+	auto DrawPath = [this](const TArray<FVector>& Path, const FLinearColor& Color)
+	{
+		for (int32 Index = 1; Index < Path.Num(); ++Index)
+		{
+			Lines->DrawLine(Path[Index - 1] + FVector(0, 0, 8), Path[Index] + FVector(0, 0, 8), Color, SDPG_World, 8.f, 0.f);
+		}
+		DrawRing(Path.Last(), 45.f, Color, 8.f);
+	};
+
+	FVector Cursor;
+	const bool bHasCursor = GetPointUnderCursor(Cursor);
+
+	if (bHasMovePoint)
+	{
+		DrawPath(MovePath, OkColor);
+	}
+	else if (Targeting == ESamsaraTargeting::Move && bHasCursor)
+	{
+		// 마우스 위치까지의 최단 경로 미리보기: 갈 수 있으면 초록, 아니면 빨강
+		TArray<FVector> Path;
+		bool bInRange = false;
+		if (Battle.FindMovePath(*SelectedUnit, Cursor, Path, bInRange))
+		{
+			DrawPath(Path, bInRange ? OkColor : BadColor);
+		}
+		else
+		{
+			DrawRing(Cursor, 45.f, BadColor, 8.f);
+		}
+	}
+
+	if (Targeting == ESamsaraTargeting::Skill || bHasSkillPoint)
+	{
+		const float Range = Battle.GetBasicRange(*SelectedUnit);
+		const float PointRadius = Battle.GetConfig().BasicAttackPointRadius * 100.f;
+		DrawRing(GetSkillOrigin(), Range, SkillColor);
+		if (bHasSkillPoint)
+		{
+			DrawRing(SkillPoint, PointRadius, SkillColor, 8.f);
+		}
+		else if (bHasCursor)
+		{
+			DrawRing(Cursor, PointRadius, FVector::Dist2D(GetSkillOrigin(), Cursor) <= Range ? OkColor : BadColor, 8.f);
+		}
+	}
+}
+
+void ASamsaraBattlePlayerController::ShowNotice(const FText& Text)
+{
+	Notice = Text;
+	NoticeUntil = GetWorld()->GetTimeSeconds() + 2.f;
+}
+
+FText ASamsaraBattlePlayerController::GetNotice() const
+{
+	return GetWorld()->GetTimeSeconds() < NoticeUntil ? Notice : FText::GetEmpty();
+}
+
+void ASamsaraBattlePlayerController::ReturnToLobby()
+{
+	if (USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>())
+	{
+		GI->OpenLobby();
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

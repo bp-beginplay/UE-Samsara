@@ -1,4 +1,5 @@
 #include "SamsaraBattleUnit.h"
+#include "SamsaraGameInstance.h"
 #include "Animation/AnimationAsset.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -6,10 +7,13 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Net/UnrealNetwork.h"
 
 ASamsaraBattleUnit::ASamsaraBattleUnit()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
@@ -45,9 +49,23 @@ ASamsaraBattleUnit::ASamsaraBattleUnit()
 	Camera->SetConstraintAspectRatio(false);
 }
 
+void ASamsaraBattleUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ASamsaraBattleUnit, CharacterId);
+	DOREPLIFETIME(ASamsaraBattleUnit, Team);
+	DOREPLIFETIME(ASamsaraBattleUnit, Number);
+	DOREPLIFETIME(ASamsaraBattleUnit, Health);
+	DOREPLIFETIME(ASamsaraBattleUnit, MaxHealth);
+	DOREPLIFETIME(ASamsaraBattleUnit, Attack);
+	DOREPLIFETIME(ASamsaraBattleUnit, Defense);
+	DOREPLIFETIME(ASamsaraBattleUnit, Speed);
+}
+
 void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FSamsaraWeaponDef* Weapon, int32 InTeam, int32 InNumber)
 {
 	Character = InCharacter;
+	CharacterId = InCharacter.Id;
 	Team = InTeam;
 	Number = InNumber;
 	MaxHealth = FMath::Max(1, Character.Health + (Weapon ? Weapon->BonusHealth : 0));
@@ -55,9 +73,24 @@ void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FS
 	Attack = Character.Attack + (Weapon ? Weapon->BonusAttack : 0);
 	Defense = Character.Defense + (Weapon ? Weapon->BonusDefense : 0);
 	Speed = Character.Speed + (Weapon ? Weapon->BonusSpeed : 0);
+	ApplyCharacter();
+}
 
+void ASamsaraBattleUnit::OnRep_CharacterId()
+{
+	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
+	const USamsaraDeckConfig* DeckConfig = GI ? GI->GetDeckConfig() : nullptr;
+	if (const FSamsaraCharacterDef* Def = DeckConfig ? DeckConfig->FindCharacter(CharacterId) : nullptr)
+	{
+		Character = *Def;
+		ApplyCharacter();
+	}
+}
+
+void ASamsaraBattleUnit::ApplyCharacter()
+{
 	Mesh->SetSkeletalMeshAsset(Character.Mesh.LoadSynchronous());
-	PlayIdle();
+	PlayLoop(Character.IdleAnimation);
 }
 
 void ASamsaraBattleUnit::PlayLoop(const TSoftObjectPtr<UAnimationAsset>& Animation)
@@ -72,18 +105,35 @@ void ASamsaraBattleUnit::PlayIdle()
 {
 	if (IsAlive())
 	{
+		MulticastPlayIdle();
+	}
+}
+
+void ASamsaraBattleUnit::MulticastPlayIdle_Implementation()
+{
+	if (IsAlive())
+	{
 		PlayLoop(Character.IdleAnimation);
 	}
 }
 
 float ASamsaraBattleUnit::PlayAttack()
 {
+	MulticastPlayAttack(GetActorLocation(), GetActorRotation().Yaw);
+	const UAnimationAsset* Asset = Character.AttackAnimation.LoadSynchronous();
+	return Asset ? Asset->GetPlayLength() : 0.8f;
+}
+
+void ASamsaraBattleUnit::MulticastPlayAttack_Implementation(FVector Location, float Yaw)
+{
+	// 화면마다 걷는 시간이 조금 다를 수 있으므로 서버 위치에 맞춘다
+	Path.Reset();
+	PathIndex = 0;
+	SetActorLocationAndRotation(Location, FRotator(0.f, Yaw, 0.f));
 	if (UAnimationAsset* Asset = Character.AttackAnimation.LoadSynchronous())
 	{
 		Mesh->PlayAnimation(Asset, false);
-		return Asset->GetPlayLength();
 	}
-	return 0.8f;
 }
 
 void ASamsaraBattleUnit::FaceTo(const FVector& Location)
@@ -95,7 +145,7 @@ void ASamsaraBattleUnit::FaceTo(const FVector& Location)
 	}
 }
 
-void ASamsaraBattleUnit::StartMove(const TArray<FVector>& InPath)
+void ASamsaraBattleUnit::MulticastStartMove_Implementation(const TArray<FVector>& InPath)
 {
 	Path = InPath;
 	PathIndex = 0;
@@ -140,7 +190,7 @@ void ASamsaraBattleUnit::Tick(float DeltaSeconds)
 
 	if (!IsMoving())
 	{
-		PlayIdle();
+		PlayLoop(Character.IdleAnimation);
 	}
 }
 
@@ -151,21 +201,35 @@ void ASamsaraBattleUnit::ApplyDamage(int32 Damage)
 		return;
 	}
 	Health = FMath::Max(0, Health - Damage);
+	ForceNetUpdate();
 	if (!IsAlive())
 	{
-		Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (UAnimationAsset* Asset = Character.DeathAnimation.LoadSynchronous())
-		{
-			Mesh->PlayAnimation(Asset, false);
-		}
-		else
-		{
-			Mesh->SetVisibility(false); // 쓰러지는 애니메이션이 없는 캐릭터
-		}
+		PlayDeath();
 	}
 }
 
-void ASamsaraBattleUnit::ShowPopup(const FText& Text)
+void ASamsaraBattleUnit::OnRep_Health(int32 OldHealth)
+{
+	if (OldHealth > 0 && !IsAlive())
+	{
+		PlayDeath();
+	}
+}
+
+void ASamsaraBattleUnit::PlayDeath()
+{
+	Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (UAnimationAsset* Asset = Character.DeathAnimation.LoadSynchronous())
+	{
+		Mesh->PlayAnimation(Asset, false);
+	}
+	else
+	{
+		Mesh->SetVisibility(false); // 쓰러지는 애니메이션이 없는 캐릭터
+	}
+}
+
+void ASamsaraBattleUnit::MulticastPopup_Implementation(const FText& Text)
 {
 	Popup = Text;
 	PopupUntil = GetWorld()->GetTimeSeconds() + 1.5f;

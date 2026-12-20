@@ -1,5 +1,6 @@
 #include "SamsaraBattleWidget.h"
-#include "SamsaraBattleGameMode.h"
+#include "SamsaraBattleGameState.h"
+#include "SamsaraBattlePlayerController.h"
 #include "SamsaraBattleUnit.h"
 #include "SamsaraUIStyle.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -85,10 +86,14 @@ void USamsaraBattleWidget::BuildLayout()
 	}
 }
 
-void USamsaraBattleWidget::BuildUnitLabels(const ASamsaraBattleGameMode& Battle)
+void USamsaraBattleWidget::BuildUnitLabels(const ASamsaraBattleGameState& Battle)
 {
 	for (ASamsaraBattleUnit* Unit : Battle.GetUnits())
 	{
+		if (Unit->GetCharacter().Id.IsNone() || Labels.ContainsByPredicate([Unit](const FSamsaraUnitLabel& Other) { return Other.Unit == Unit; }))
+		{
+			continue;
+		}
 		FSamsaraUnitLabel& Label = Labels.AddDefaulted_GetRef();
 		Label.Unit = Unit;
 		Label.Box = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -137,32 +142,35 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
-	const ASamsaraBattleGameMode* Battle = GetWorld() ? GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>() : nullptr;
-	if (!Battle)
+	const ASamsaraBattleGameState* Battle = GetWorld() ? GetWorld()->GetGameState<ASamsaraBattleGameState>() : nullptr;
+	const ASamsaraBattlePlayerController* Player = GetOwningPlayer<ASamsaraBattlePlayerController>();
+	if (!Battle || !Player)
 	{
 		return;
 	}
-	if (Labels.IsEmpty())
-	{
-		BuildUnitLabels(*Battle);
-	}
+	BuildUnitLabels(*Battle);
 
-	const ESamsaraBattlePhase Phase = Battle->GetPhase();
+	const ESamsaraBattlePhase Phase = Battle->Phase;
 	const bool bFinished = Phase == ESamsaraBattlePhase::Finished;
-	const int32 Team = Battle->GetCurrentTeam();
-	TurnText->SetColorAndOpacity(FSlateColor(TextTeamColors[Team]));
+	const int32 Team = Battle->CurrentTeam;
+	// 혼자 양쪽을 조작할 때는 내 턴과 상대 턴의 구분이 없다
+	const bool bAlone = GetWorld()->GetNetMode() == NM_Standalone;
+	const FText TurnName = bAlone ? TeamName(Team)
+		: Team == Player->Team ? LOCTEXT("Mine", "내") : LOCTEXT("Opponent", "상대");
+	TurnText->SetColorAndOpacity(Phase == ESamsaraBattlePhase::Waiting ? FSlateColor(FLinearColor::White) : FSlateColor(TextTeamColors[Team]));
 	TurnText->SetText(
 		bFinished ? FText::GetEmpty()
-		: Phase == ESamsaraBattlePhase::Input ? FText::Format(LOCTEXT("TurnInput", "{0} 턴   {1}초"), TeamName(Team), FMath::CeilToInt(Battle->GetTimeLeft()))
-		: FText::Format(LOCTEXT("TurnExecute", "{0} 턴"), TeamName(Team)));
-	NoticeText->SetText(Battle->GetNotice());
+		: Phase == ESamsaraBattlePhase::Waiting ? LOCTEXT("Waiting", "상대를 기다리는 중")
+		: Phase == ESamsaraBattlePhase::Input ? FText::Format(LOCTEXT("TurnInput", "{0} 턴   {1}초"), TurnName, FMath::CeilToInt(Battle->GetTimeLeft()))
+		: FText::Format(LOCTEXT("TurnExecute", "{0} 턴"), TurnName));
+	NoticeText->SetText(Player->GetNotice());
 
 	// 다음에 할 일을 안내한다
 	FText Guide;
 	FText UnitInfo;
-	if (Phase == ESamsaraBattlePhase::Input)
+	if (Player->CanCommand())
 	{
-		const ASamsaraBattleUnit* Unit = Battle->GetSelectedUnit();
+		const ASamsaraBattleUnit* Unit = Player->GetSelectedUnit();
 		if (Unit)
 		{
 			UnitInfo = FText::Format(LOCTEXT("UnitInfo", "{0} {1}   체력 {2}/{3}   공격력 {4}   방어력 {5}   속도 {6}"),
@@ -173,15 +181,15 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		{
 			Guide = LOCTEXT("GuideSelect", "숫자키 1~6: 명령할 유닛 선택");
 		}
-		else if (Battle->GetTargeting() == ESamsaraTargeting::Move)
+		else if (Player->GetTargeting() == ESamsaraTargeting::Move)
 		{
 			Guide = LOCTEXT("GuideMove", "좌클릭: 이동 지점 설정");
 		}
-		else if (Battle->GetTargeting() == ESamsaraTargeting::Skill)
+		else if (Player->GetTargeting() == ESamsaraTargeting::Skill)
 		{
 			Guide = LOCTEXT("GuideSkill", "좌클릭: 스킬 지점 설정");
 		}
-		else if (Battle->HasMovePoint() || Battle->HasSkillPoint())
+		else if (Player->HasMovePoint() || Player->HasSkillPoint())
 		{
 			Guide = LOCTEXT("GuideExecute", "Q: 이동   F: 기본공격   스페이스바: 실행");
 		}
@@ -193,7 +201,11 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 	UnitText->SetText(UnitInfo);
 	GuideText->SetText(Guide);
 
-	ResultText->SetText(bFinished ? FText::Format(LOCTEXT("Result", "{0} 승리"), TeamName(Battle->GetWinner())) : FText::GetEmpty());
+	ResultText->SetText(
+		!bFinished ? FText::GetEmpty()
+		: Battle->Winner == INDEX_NONE ? LOCTEXT("Disconnected", "상대의 연결이 끊겼습니다")
+		: bAlone ? FText::Format(LOCTEXT("Result", "{0} 승리"), TeamName(Battle->Winner))
+		: Battle->Winner == Player->Team ? LOCTEXT("Win", "승리") : LOCTEXT("Lose", "패배"));
 	LobbyButton->SetVisibility(bFinished ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 
 	for (FSamsaraUnitLabel& Label : Labels)
@@ -219,9 +231,9 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 
 void USamsaraBattleWidget::HandleLobbyClicked()
 {
-	if (ASamsaraBattleGameMode* Battle = GetWorld()->GetAuthGameMode<ASamsaraBattleGameMode>())
+	if (ASamsaraBattlePlayerController* Player = GetOwningPlayer<ASamsaraBattlePlayerController>())
 	{
-		Battle->ReturnToLobby();
+		Player->ReturnToLobby();
 	}
 }
 

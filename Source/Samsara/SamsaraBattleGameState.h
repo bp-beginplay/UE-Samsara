@@ -1,0 +1,76 @@
+// Samsara - 전투 상태 (서버가 정하고 모든 플레이어에게 복제된다)
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameStateBase.h"
+#include "SamsaraBattleTypes.h"
+#include "SamsaraBattleGameState.generated.h"
+
+class ASamsaraBattleUnit;
+
+UENUM(BlueprintType)
+enum class ESamsaraBattlePhase : uint8
+{
+	Waiting,    // 상대 접속 대기
+	Input,      // 행동 입력
+	Executing,  // 이동과 스킬 실행
+	Finished,   // 승패 결정 (Winner 가 -1 이면 상대의 연결이 끊긴 것)
+};
+
+UCLASS()
+class SAMSARA_API ASamsaraBattleGameState : public AGameStateBase
+{
+	GENERATED_BODY()
+
+public:
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Battle")
+	ESamsaraBattlePhase Phase = ESamsaraBattlePhase::Waiting;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Battle")
+	int32 CurrentTeam = 0;
+
+	/** 턴이 바뀔 때마다 1씩 늘어난다 */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Battle")
+	int32 TurnNumber = 0;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Battle")
+	int32 Winner = INDEX_NONE;
+
+	/** 입력 제한 시간이 끝나는 서버 시각 */
+	UPROPERTY(Replicated)
+	double TurnEndTime = 0.0;
+
+	/** 실행 중 3인칭으로 보여 줄 유닛. 없으면 탑다운 뷰 */
+	UPROPERTY(Replicated)
+	TObjectPtr<ASamsaraBattleUnit> ViewedUnit;
+
+	UPROPERTY(Replicated)
+	TArray<TObjectPtr<ASamsaraBattleUnit>> Units;
+
+	/** 아직 복제되지 않은 유닛은 빠진다 */
+	UFUNCTION(BlueprintPure, Category = "Battle")
+	TArray<ASamsaraBattleUnit*> GetUnits() const;
+
+	UFUNCTION(BlueprintPure, Category = "Battle")
+	float GetTimeLeft() const;
+
+	ASamsaraBattleUnit* FindUnit(int32 Team, int32 Number) const;
+
+	const USamsaraBattleConfig& GetConfig() const;
+
+	/** 이동 지점까지의 최단 경로. 갈 수 없으면 false. bOutInRange 는 속도 한도 안인지 */
+	bool FindMovePath(const ASamsaraBattleUnit& Unit, const FVector& Point, TArray<FVector>& OutPath, bool& bOutInRange) const;
+	float GetBasicRange(const ASamsaraBattleUnit& Unit) const;
+
+protected:
+	UPROPERTY(EditAnywhere, Category = "Battle")
+	TSoftObjectPtr<USamsaraBattleConfig> ConfigAsset = TSoftObjectPtr<USamsaraBattleConfig>(FSoftObjectPath(TEXT("/Game/Data/DA_BattleConfig.DA_BattleConfig")));
+
+private:
+	UPROPERTY(Transient)
+	mutable TObjectPtr<const USamsaraBattleConfig> Config;
+};

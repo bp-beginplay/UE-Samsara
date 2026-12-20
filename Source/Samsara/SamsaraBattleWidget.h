@@ -6,7 +6,7 @@
 #include "Blueprint/UserWidget.h"
 #include "SamsaraBattleWidget.generated.h"
 
-class ASamsaraBattleGameMode;
+class ASamsaraBattleGameState;
 class ASamsaraBattleUnit;
 class UButton;
 class UCanvasPanel;
@@ -47,7 +47,8 @@ protected:
 
 private:
 	void BuildLayout();
-	void BuildUnitLabels(const ASamsaraBattleGameMode& Battle);
+	/** 아직 표시가 없는 유닛의 표시를 만든다 (유닛은 하나씩 복제되어 온다) */
+	void BuildUnitLabels(const ASamsaraBattleGameState& Battle);
 	UTextBlock* AddText(const FVector2D& Anchor, int32 Size, const FLinearColor& Color);
 
 	UFUNCTION()
