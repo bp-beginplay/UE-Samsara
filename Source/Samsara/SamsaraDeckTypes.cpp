@@ -28,6 +28,24 @@ FText USamsaraDeckConfig::GetWeaponTypeName(ESamsaraWeaponType Type)
 	return StaticEnum<ESamsaraWeaponType>()->GetDisplayNameTextByValue(static_cast<int64>(Type));
 }
 
+int32 USamsaraDeckConfig::GetPrice(ESamsaraShopCategory Category, ESamsaraRentalPeriod Period) const
+{
+	const int32 PeriodIndex = static_cast<int32>(Period);
+	switch (Category)
+	{
+	case ESamsaraShopCategory::Character:
+		return CharacterPrices.IsValidIndex(PeriodIndex) ? CharacterPrices[PeriodIndex] : -1;
+	case ESamsaraShopCategory::Weapon:
+		return WeaponPrices.IsValidIndex(PeriodIndex) ? WeaponPrices[PeriodIndex] : -1;
+	case ESamsaraShopCategory::Skin:
+		return Period == ESamsaraRentalPeriod::Permanent ? SkinPrice : -1;
+	case ESamsaraShopCategory::Accessory:
+		return Period == ESamsaraRentalPeriod::Permanent ? AccessoryPrice : -1;
+	default:
+		return -1;
+	}
+}
+
 int32 USamsaraDeckConfig::CountEquipped(const FSamsaraDeck& Deck, FName WeaponId, int32 ExceptSlot)
 {
 	int32 Used = 0;

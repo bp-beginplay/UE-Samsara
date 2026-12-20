@@ -7,12 +7,103 @@
 namespace
 {
 	const TCHAR* DeckSaveSlot = TEXT("Decks");
+	const TCHAR* ShopSaveSlot = TEXT("Shop");
 }
 
 void USamsaraGameInstance::Init()
 {
 	Super::Init();
 	LoadDecks();
+	LoadShop();
+}
+
+void USamsaraGameInstance::LoadShop()
+{
+	if (const USamsaraShopSaveGame* Save = Cast<USamsaraShopSaveGame>(UGameplayStatics::LoadGameFromSlot(ShopSaveSlot, 0)))
+	{
+		Gold = Save->Gold;
+		OwnedUntil = Save->OwnedUntil;
+	}
+	else
+	{
+		// 처음 실행: 시작 골드 (임시)
+		const USamsaraDeckConfig* Config = GetDeckConfig();
+		Gold = Config ? Config->StartingGold : 0;
+	}
+}
+
+void USamsaraGameInstance::SaveShop()
+{
+	USamsaraShopSaveGame* Save = Cast<USamsaraShopSaveGame>(UGameplayStatics::CreateSaveGameObject(USamsaraShopSaveGame::StaticClass()));
+	Save->Gold = Gold;
+	Save->OwnedUntil = OwnedUntil;
+	UGameplayStatics::SaveGameToSlot(Save, ShopSaveSlot, 0);
+}
+
+FName USamsaraGameInstance::MakeShopKey(ESamsaraShopCategory Category, FName Id)
+{
+	const FString CategoryName = StaticEnum<ESamsaraShopCategory>()->GetNameStringByValue(static_cast<int64>(Category));
+	return FName(*FString::Printf(TEXT("%s.%s"), *CategoryName, *Id.ToString()));
+}
+
+FTimespan USamsaraGameInstance::GetRentalDuration(ESamsaraRentalPeriod Period)
+{
+	switch (Period)
+	{
+	case ESamsaraRentalPeriod::Day:   return FTimespan::FromDays(1);
+	case ESamsaraRentalPeriod::Week:  return FTimespan::FromDays(7);
+	case ESamsaraRentalPeriod::Month: return FTimespan::FromDays(28); // 4주
+	default:                          return FTimespan::Zero();
+	}
+}
+
+bool USamsaraGameInstance::GetOwnedUntil(ESamsaraShopCategory Category, FName Id, FDateTime& OutUntil) const
+{
+	const FDateTime* Until = OwnedUntil.Find(MakeShopKey(Category, Id));
+	if (Until && *Until > FDateTime::UtcNow())
+	{
+		OutUntil = *Until;
+		return true;
+	}
+	return false;
+}
+
+bool USamsaraGameInstance::Buy(ESamsaraShopCategory Category, FName Id, ESamsaraRentalPeriod Period, FText& OutError)
+{
+	const USamsaraDeckConfig* Config = GetDeckConfig();
+	const int32 Price = Config ? Config->GetPrice(Category, Period) : -1;
+	if (Price < 0)
+	{
+		OutError = LOCTEXT("ShopNotSold", "이 기간으로는 팔지 않습니다.");
+		return false;
+	}
+
+	FDateTime Until;
+	const bool bOwned = GetOwnedUntil(Category, Id, Until);
+	if (bOwned && Until == FDateTime::MaxValue())
+	{
+		OutError = LOCTEXT("ShopAlreadyPermanent", "이미 영구 보유 중입니다.");
+		return false;
+	}
+	if (Gold < Price)
+	{
+		OutError = LOCTEXT("ShopNoGold", "골드가 부족합니다.");
+		return false;
+	}
+
+	Gold -= Price;
+	FDateTime& Stored = OwnedUntil.FindOrAdd(MakeShopKey(Category, Id));
+	if (Period == ESamsaraRentalPeriod::Permanent)
+	{
+		Stored = FDateTime::MaxValue();
+	}
+	else
+	{
+		// 보유 중이면 남은 기간 뒤에 이어 붙인다
+		Stored = (bOwned ? Until : FDateTime::UtcNow()) + GetRentalDuration(Period);
+	}
+	SaveShop();
+	return true;
 }
 
 void USamsaraGameInstance::OpenLobby()

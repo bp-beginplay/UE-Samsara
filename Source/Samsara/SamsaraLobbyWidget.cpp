@@ -1,6 +1,7 @@
 ﻿#include "SamsaraLobbyWidget.h"
 #include "SamsaraUIStyle.h"
 #include "SamsaraDeckEditWidget.h"
+#include "SamsaraShopWidget.h"
 #include "GameFramework/PlayerController.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -54,6 +55,7 @@ void USamsaraLobbyWidget::BuildLayout()
 	};
 
 	// AddDynamic 은 함수 이름을 문자열로 기록하므로 멤버 함수를 직접 적어야 한다.
+	AddButton(LOCTEXT("Shop", "상점"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleShopClicked);
 	AddButton(LOCTEXT("Deck", "덱 편성"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleDeckClicked);
 	AddButton(LOCTEXT("PvP", "PvP"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandlePvPClicked);
 	AddButton(LOCTEXT("Quit", "게임종료"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleQuitClicked);
@@ -95,7 +97,7 @@ void USamsaraLobbyWidget::HideNotice()
 void USamsaraLobbyWidget::HandleDeckClicked()
 {
 	APlayerController* PC = GetOwningPlayer();
-	if (!PC || DeckEditWidget)
+	if (!PC || DeckEditWidget || ShopWidget)
 	{
 		return;
 	}
@@ -110,6 +112,34 @@ void USamsaraLobbyWidget::HandleDeckClicked()
 	PC->SetInputMode(InputMode);
 }
 
+void USamsaraLobbyWidget::HandleShopClicked()
+{
+	APlayerController* PC = GetOwningPlayer();
+	if (!PC || ShopWidget || DeckEditWidget)
+	{
+		return;
+	}
+
+	ShopWidget = CreateWidget<USamsaraShopWidget>(PC, USamsaraShopWidget::StaticClass());
+	ShopWidget->OnClosed.AddUObject(this, &USamsaraLobbyWidget::HandleShopClosed);
+	ShopWidget->AddToViewport(10);
+	SetVisibility(ESlateVisibility::Collapsed);
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(ShopWidget->TakeWidget());
+	PC->SetInputMode(InputMode);
+}
+
+void USamsaraLobbyWidget::HandleShopClosed()
+{
+	if (ShopWidget)
+	{
+		ShopWidget->RemoveFromParent();
+		ShopWidget = nullptr;
+	}
+	ReturnToLobby();
+}
+
 void USamsaraLobbyWidget::HandleDeckEditClosed()
 {
 	if (DeckEditWidget)
@@ -117,6 +147,11 @@ void USamsaraLobbyWidget::HandleDeckEditClosed()
 		DeckEditWidget->RemoveFromParent();
 		DeckEditWidget = nullptr;
 	}
+	ReturnToLobby();
+}
+
+void USamsaraLobbyWidget::ReturnToLobby()
+{
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	if (APlayerController* PC = GetOwningPlayer())

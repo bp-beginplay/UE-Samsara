@@ -49,6 +49,15 @@ public:
 	/** 칸의 캐릭터는 두고 장착 무기만 뺀다 */
 	void ClearSlotWeapon(int32 DeckIndex, int32 SlotIndex);
 
+	// --- 상점 ---
+	int32 GetGold() const { return Gold; }
+	static FName MakeShopKey(ESamsaraShopCategory Category, FName Id);
+	/** 보유 중이면 만료 시각(UTC, 영구는 FDateTime::MaxValue), 아니면 false. 기간이 지난 것은 보유 아님 */
+	bool GetOwnedUntil(ESamsaraShopCategory Category, FName Id, FDateTime& OutUntil) const;
+	/** 산다. 기간제는 이미 보유 중이면 남은 기간에 더해진다. 실패하면 false와 이유 */
+	bool Buy(ESamsaraShopCategory Category, FName Id, ESamsaraRentalPeriod Period, FText& OutError);
+	static FTimespan GetRentalDuration(ESamsaraRentalPeriod Period);
+
 	/** 로딩화면에서 미리 불러온 에셋을 계속 메모리에 붙잡아 둔다 */
 	TSharedPtr<struct FStreamableHandle> PreloadedAssets;
 
@@ -66,6 +75,11 @@ private:
 	TArray<FSamsaraDeck> Decks;
 
 	int32 SelectedDeckIndex = 0;
+
+	void LoadShop();
+	void SaveShop();
+	int32 Gold = 0;
+	TMap<FName, FDateTime> OwnedUntil;
 
 	UPROPERTY(Transient)
 	mutable TObjectPtr<USamsaraDeckConfig> CachedConfig;

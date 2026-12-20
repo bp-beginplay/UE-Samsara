@@ -117,6 +117,26 @@ struct FSamsaraWeaponDef
 	int32 BonusSpeed = 0;
 };
 
+/** 상점 상품 종류 (기획서 BM) */
+UENUM(BlueprintType)
+enum class ESamsaraShopCategory : uint8
+{
+	Character  UMETA(DisplayName = "캐릭터"),
+	Weapon     UMETA(DisplayName = "무기"),
+	Skin       UMETA(DisplayName = "스킨"),
+	Accessory  UMETA(DisplayName = "액세서리"),
+};
+
+/** 구매 기간. 캐릭터·무기는 기간제(하루/주간/월간)와 영구제, 스킨·액세서리는 영구제만 */
+UENUM(BlueprintType)
+enum class ESamsaraRentalPeriod : uint8
+{
+	Day        UMETA(DisplayName = "하루"),   // 1일
+	Week       UMETA(DisplayName = "주간"),   // 7일
+	Month      UMETA(DisplayName = "월간"),   // 4주
+	Permanent  UMETA(DisplayName = "영구"),
+};
+
 /** 시너지 단계 (롤토체스처럼 동, 은, 금) */
 UENUM(BlueprintType)
 enum class ESamsaraSynergyTier : uint8
@@ -157,6 +177,29 @@ public:
 	/** 덱 칸의 빼기(X) 버튼 이미지 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	TSoftObjectPtr<UTexture2D> RemoveIcon;
+
+	// --- 상점 (BM). 재화와 가격은 모두 임시 ---
+	/** 처음 실행할 때 가진 골드 (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop")
+	int32 StartingGold = 10000;
+
+	/** 캐릭터 가격: 하루 / 주간 / 월간 / 영구 (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop")
+	TArray<int32> CharacterPrices = { 100, 500, 1500, 5000 };
+
+	/** 무기 가격: 하루 / 주간 / 월간 / 영구 (임시) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop")
+	TArray<int32> WeaponPrices = { 50, 250, 750, 2500 };
+
+	/** 스킨·액세서리는 영구제만 (임시 가격) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop")
+	int32 SkinPrice = 3000;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop")
+	int32 AccessoryPrice = 1000;
+
+	/** 가격. 팔지 않는 기간이면 -1 */
+	int32 GetPrice(ESamsaraShopCategory Category, ESamsaraRentalPeriod Period) const;
 
 	const FSamsaraCharacterDef* FindCharacter(FName Id) const;
 	const FSamsaraWeaponDef* FindWeapon(FName Id) const;
@@ -210,4 +253,19 @@ public:
 
 	UPROPERTY(SaveGame)
 	int32 SelectedDeckIndex = 0;
+};
+
+/** 상점 저장: 골드와 산 상품의 만료 시각 (영구는 FDateTime::MaxValue) */
+UCLASS()
+class SAMSARA_API USamsaraShopSaveGame : public USaveGame
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(SaveGame)
+	int32 Gold = 0;
+
+	/** 키: "Character.Aurora", "Weapon.Blade1" 처럼 종류.Id (UTC 기준) */
+	UPROPERTY(SaveGame)
+	TMap<FName, FDateTime> OwnedUntil;
 };
