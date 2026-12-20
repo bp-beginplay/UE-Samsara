@@ -482,14 +482,6 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	WeaponType->SetJustification(ETextJustify::Left);
 	AddRow(WeaponType, 2.f);
 
-	// 보유하지 않은 캐릭터면 구매 버튼
-	if (!GI->IsOwned(ESamsaraShopCategory::Character, Character->Id))
-	{
-		USamsaraButton* Buy = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("BuyCharacter", "미보유 - 구매"), 18, nullptr, USamsaraButton::StaticClass()));
-		Buy->SetBackgroundColor(FLinearColor(1.f, 0.75f, 0.25f));
-		Buy->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleBuySlotCharacter);
-		AddRow(Buy, 8.f);
-	}
 
 	// 장착 무기 (설명은 스탯 아래 "장착 무기" 칸에)
 	const FSamsaraWeaponDef* Weapon = Config->FindWeapon(Selected->WeaponId);
@@ -612,15 +604,6 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		AddWeaponLine(Weapon->Description, 16, false, FLinearColor::White);
 	}
 	AddRow(WeaponCard, 4.f);
-
-	// 보유하지 않은 무기면 구매 버튼
-	if (!GI->IsOwned(ESamsaraShopCategory::Weapon, Weapon->Id))
-	{
-		USamsaraButton* Buy = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("BuyWeapon", "미보유 - 무기 구매"), 18, nullptr, USamsaraButton::StaticClass()));
-		Buy->SetBackgroundColor(FLinearColor(1.f, 0.75f, 0.25f));
-		Buy->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleBuySlotWeapon);
-		AddRow(Buy, 6.f);
-	}
 }
 
 FText USamsaraDeckEditWidget::MakeWeaponTooltip(const FSamsaraWeaponDef& Weapon)
@@ -699,7 +682,7 @@ void USamsaraDeckEditWidget::RefreshSlots()
 		Card->SetContent(Column);
 
 		// 캐릭터 (누르면 이 칸 선택). 캐릭터가 있으면 우측 상단에 X (칸 비우기)
-		USamsaraButton* CharacterButton = MakeImageButton(Character ? Character->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleSlotClicked);
+		USamsaraButton* CharacterButton = MakeImageButton(Character ? Character->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleBuySlotCharacter);
 		CharacterButton->SetToolTipText(Character ? Character->DisplayName : FText::GetEmpty());
 		// 기간이 끝나 보유하지 않게 된 캐릭터는 흐리게 (빼거나 상점에서 다시 산다)
 		if (Character && !GI->IsOwned(ESamsaraShopCategory::Character, Character->Id))
@@ -718,7 +701,7 @@ void USamsaraDeckEditWidget::RefreshSlots()
 		const float SmallSize = (SlotPortraitSize - SlotGap) * 0.5f;
 
 		// 장착 무기 (누르면 이 칸 선택). 무기가 있으면 우측 상단에 X (무기만 빼기)
-		USamsaraButton* WeaponButton = MakeImageButton(Weapon ? Weapon->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleSlotClicked);
+		USamsaraButton* WeaponButton = MakeImageButton(Weapon ? Weapon->Icon.LoadSynchronous() : nullptr, SlotIndex, &USamsaraDeckEditWidget::HandleBuySlotWeapon);
 		WeaponButton->SetToolTipText(Weapon ? Weapon->DisplayName : FText::GetEmpty());
 		if (Weapon && !GI->IsOwned(ESamsaraShopCategory::Weapon, Weapon->Id))
 		{
@@ -1174,23 +1157,35 @@ void USamsaraDeckEditWidget::HandlePurchaseCancel(int32 /*Unused*/)
 	PurchasePopup->SetVisibility(ESlateVisibility::Collapsed);
 }
 
-void USamsaraDeckEditWidget::HandleBuySlotCharacter(int32 /*Unused*/)
+void USamsaraDeckEditWidget::HandleBuySlotCharacter(int32 SlotIndex)
 {
+	// 덱 칸의 캐릭터 이미지: 칸을 고르고, 미보유 캐릭터면 구매 창 (캐릭터 리스트와 같다)
+	HandleSlotClicked(SlotIndex);
 	const USamsaraGameInstance* GI = GetGI();
 	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
-	if (Deck && Deck->Slots.IsValidIndex(SelectedSlot))
+	if (Deck && Deck->Slots.IsValidIndex(SlotIndex))
 	{
-		OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Character), Deck->Slots[SelectedSlot].CharacterId);
+		const FName Id = Deck->Slots[SlotIndex].CharacterId;
+		if (!Id.IsNone() && !GI->IsOwned(ESamsaraShopCategory::Character, Id))
+		{
+			OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Character), Id);
+		}
 	}
 }
 
-void USamsaraDeckEditWidget::HandleBuySlotWeapon(int32 /*Unused*/)
+void USamsaraDeckEditWidget::HandleBuySlotWeapon(int32 SlotIndex)
 {
+	// 덱 칸의 무기 이미지: 칸을 고르고, 미보유 무기면 구매 창
+	HandleSlotClicked(SlotIndex);
 	const USamsaraGameInstance* GI = GetGI();
 	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
-	if (Deck && Deck->Slots.IsValidIndex(SelectedSlot))
+	if (Deck && Deck->Slots.IsValidIndex(SlotIndex))
 	{
-		OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Weapon), Deck->Slots[SelectedSlot].WeaponId);
+		const FName Id = Deck->Slots[SlotIndex].WeaponId;
+		if (!Id.IsNone() && !GI->IsOwned(ESamsaraShopCategory::Weapon, Id))
+		{
+			OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Weapon), Id);
+		}
 	}
 }
 

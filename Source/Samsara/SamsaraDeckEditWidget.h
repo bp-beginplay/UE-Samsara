@@ -76,9 +76,9 @@ private:
 	void OpenPurchase(uint8 Category, FName Id);
 	void HandlePurchaseBuy(int32 PeriodIndex);
 	void HandlePurchaseCancel(int32 Unused);
-	/** 설명 패널의 구매 버튼: 선택한 칸의 캐릭터 / 무기 */
-	void HandleBuySlotCharacter(int32 Unused);
-	void HandleBuySlotWeapon(int32 Unused);
+	/** 덱 칸의 캐릭터 / 무기 이미지를 눌렀을 때: 칸 선택 + 미보유면 구매 창 */
+	void HandleBuySlotCharacter(int32 SlotIndex);
+	void HandleBuySlotWeapon(int32 SlotIndex);
 	UPROPERTY(Transient) TObjectPtr<class UBorder> PurchasePopup;
 	uint8 PurchaseCategory = 0;
 	FName PurchaseId;
