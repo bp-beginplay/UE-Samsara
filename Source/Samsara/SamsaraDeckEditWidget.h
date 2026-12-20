@@ -71,6 +71,18 @@ private:
 	void HandleWeaponClicked(int32 WeaponIndex);
 	void HandleClose(int32 Unused);
 
+	// 미보유 캐릭터·무기 구매 창 (상점과 같은 가격·기간)
+	/** Category: ESamsaraShopCategory 값 */
+	void OpenPurchase(uint8 Category, FName Id);
+	void HandlePurchaseBuy(int32 PeriodIndex);
+	void HandlePurchaseCancel(int32 Unused);
+	/** 설명 패널의 구매 버튼: 선택한 칸의 캐릭터 / 무기 */
+	void HandleBuySlotCharacter(int32 Unused);
+	void HandleBuySlotWeapon(int32 Unused);
+	UPROPERTY(Transient) TObjectPtr<class UBorder> PurchasePopup;
+	uint8 PurchaseCategory = 0;
+	FName PurchaseId;
+
 	USamsaraGameInstance* GetGI() const;
 	USamsaraDeckConfig* GetConfig() const;
 

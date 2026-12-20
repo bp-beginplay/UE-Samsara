@@ -196,6 +196,13 @@ void USamsaraDeckEditWidget::BuildLayout()
 	}
 
 	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
+	// 구매 창 (맨 위에 겹친다. 평소에는 숨김)
+	PurchasePopup = WidgetTree->ConstructWidget<UBorder>();
+	PurchasePopup->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.65f));
+	PurchasePopup->SetHorizontalAlignment(HAlign_Center);
+	PurchasePopup->SetVerticalAlignment(VAlign_Center);
+	PurchasePopup->SetVisibility(ESlateVisibility::Collapsed);
+
 	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.65f, 0.11f, 0.97f, 0.51f));
 	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.65f, 0.53f, 0.97f, 0.92f));
 
@@ -254,6 +261,13 @@ void USamsaraDeckEditWidget::BuildLayout()
 					&USamsaraDeckEditWidget::HandleWeaponClicked, WeaponButtons);
 			}
 		}
+	}
+
+	// 구매 창은 가장 나중에 넣어 다른 패널 위에 그려지게
+	if (UCanvasPanelSlot* PopupSlot = Root->AddChildToCanvas(PurchasePopup))
+	{
+		PopupSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		PopupSlot->SetOffsets(FMargin(0.f));
 	}
 }
 
@@ -468,6 +482,15 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 	WeaponType->SetJustification(ETextJustify::Left);
 	AddRow(WeaponType, 2.f);
 
+	// 보유하지 않은 캐릭터면 구매 버튼
+	if (!GI->IsOwned(ESamsaraShopCategory::Character, Character->Id))
+	{
+		USamsaraButton* Buy = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("BuyCharacter", "미보유 - 구매"), 18, nullptr, USamsaraButton::StaticClass()));
+		Buy->SetBackgroundColor(FLinearColor(1.f, 0.75f, 0.25f));
+		Buy->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleBuySlotCharacter);
+		AddRow(Buy, 8.f);
+	}
+
 	// 장착 무기 (설명은 스탯 아래 "장착 무기" 칸에)
 	const FSamsaraWeaponDef* Weapon = Config->FindWeapon(Selected->WeaponId);
 
@@ -589,6 +612,15 @@ void USamsaraDeckEditWidget::RefreshCharacterInfo()
 		AddWeaponLine(Weapon->Description, 16, false, FLinearColor::White);
 	}
 	AddRow(WeaponCard, 4.f);
+
+	// 보유하지 않은 무기면 구매 버튼
+	if (!GI->IsOwned(ESamsaraShopCategory::Weapon, Weapon->Id))
+	{
+		USamsaraButton* Buy = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("BuyWeapon", "미보유 - 무기 구매"), 18, nullptr, USamsaraButton::StaticClass()));
+		Buy->SetBackgroundColor(FLinearColor(1.f, 0.75f, 0.25f));
+		Buy->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleBuySlotWeapon);
+		AddRow(Buy, 6.f);
+	}
 }
 
 FText USamsaraDeckEditWidget::MakeWeaponTooltip(const FSamsaraWeaponDef& Weapon)
@@ -856,9 +888,10 @@ void USamsaraDeckEditWidget::RefreshLists()
 		const bool bOwned = GI->IsOwned(ESamsaraShopCategory::Character, Id);
 		const FText Name = Config->Characters.IsValidIndex(Button->Payload) ? Config->Characters[Button->Payload].DisplayName : FText::GetEmpty();
 		Button->SetToolTipText(bOwned ? Name : FText::Format(LOCTEXT("ListNotOwned", "{0} (미보유: 상점에서 구매)"), Name));
-		const bool bCanPick = bOwned && (!bInDeck || Config->bAllowDuplicateCharacters);
+		// 미보유는 흐리게 두되 누를 수 있다 (누르면 구매 창)
+		const bool bCanPick = !bOwned || !bInDeck || Config->bAllowDuplicateCharacters;
 		Button->SetIsEnabled(bCanPick);
-		Button->SetRenderOpacity(bCanPick ? 1.f : 0.35f);
+		Button->SetRenderOpacity(bOwned && bCanPick ? 1.f : (bOwned ? 0.35f : 0.5f));
 	}
 
 	// 선택한 칸에 장착된 무기 강조, 그 캐릭터가 장착할 수 없는 종류는 비활성
@@ -883,9 +916,9 @@ void USamsaraDeckEditWidget::RefreshLists()
 			(*CountText)->SetText(FText::AsNumber(FMath::Max(Remaining, 0)));
 			(*CountText)->SetColorAndOpacity(Remaining > 0 ? FLinearColor::White : FLinearColor(1.f, 0.4f, 0.4f));
 		}
-		const bool bCanEquip = bOwned && (!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon)) && (Remaining > 0 || bSelectedHasIt);
+		const bool bCanEquip = !bOwned || (!SelectedCharacter || USamsaraDeckConfig::CanEquip(*SelectedCharacter, Weapon)) && (Remaining > 0 || bSelectedHasIt);
 		Button->SetIsEnabled(bCanEquip);
-		Button->SetRenderOpacity(bCanEquip ? 1.f : 0.35f);
+		Button->SetRenderOpacity(bOwned && bCanEquip ? 1.f : (bOwned ? 0.35f : 0.5f));
 	}
 }
 
@@ -971,6 +1004,13 @@ void USamsaraDeckEditWidget::HandleCharacterClicked(int32 CharacterIndex)
 		return;
 	}
 
+	// 보유하지 않은 캐릭터는 구매 창
+	if (!GI->IsOwned(ESamsaraShopCategory::Character, Config->Characters[CharacterIndex].Id))
+	{
+		OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Character), Config->Characters[CharacterIndex].Id);
+		return;
+	}
+
 	const int32 DeckIndex = GI->GetSelectedDeckIndex();
 	GI->SetSlotCharacter(DeckIndex, SelectedSlot, Config->Characters[CharacterIndex].Id);
 
@@ -987,6 +1027,13 @@ void USamsaraDeckEditWidget::HandleWeaponClicked(int32 WeaponIndex)
 	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
 	if (!Deck || !Config || !Config->Weapons.IsValidIndex(WeaponIndex))
 	{
+		return;
+	}
+
+	// 보유하지 않은 무기는 구매 창
+	if (!GI->IsOwned(ESamsaraShopCategory::Weapon, Config->Weapons[WeaponIndex].Id))
+	{
+		OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Weapon), Config->Weapons[WeaponIndex].Id);
 		return;
 	}
 
@@ -1013,6 +1060,138 @@ void USamsaraDeckEditWidget::HandleWeaponClicked(int32 WeaponIndex)
 	GI->SetSlotWeapon(GI->GetSelectedDeckIndex(), SelectedSlot, Weapon.Id);
 	ShowHint(LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."));
 	Refresh();
+}
+
+void USamsaraDeckEditWidget::OpenPurchase(uint8 Category, FName Id)
+{
+	USamsaraGameInstance* GI = GetGI();
+	const USamsaraDeckConfig* Config = GetConfig();
+	if (!GI || !Config || !PurchasePopup)
+	{
+		return;
+	}
+	PurchaseCategory = Category;
+	PurchaseId = Id;
+	const ESamsaraShopCategory ShopCategory = static_cast<ESamsaraShopCategory>(Category);
+
+	FText Name = FText::FromName(Id);
+	UTexture2D* Icon = nullptr;
+	if (ShopCategory == ESamsaraShopCategory::Character)
+	{
+		if (const FSamsaraCharacterDef* Def = Config->FindCharacter(Id)) { Name = Def->DisplayName; Icon = Def->Icon.LoadSynchronous(); }
+	}
+	else if (const FSamsaraWeaponDef* Def = Config->FindWeapon(Id))
+	{
+		Name = Def->DisplayName;
+		Icon = Def->Icon.LoadSynchronous();
+	}
+
+	UBorder* Box = WidgetTree->ConstructWidget<UBorder>();
+	Box->SetBrushColor(FLinearColor(0.1f, 0.1f, 0.13f, 1.f));
+	Box->SetPadding(FMargin(24.f));
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	Box->SetContent(Column);
+	auto AddLine = [this, Column](UWidget* Widget, float Top)
+	{
+		if (UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(Widget))
+		{
+			LineSlot->SetPadding(FMargin(0.f, Top, 0.f, 0.f));
+			LineSlot->SetHorizontalAlignment(HAlign_Center);
+		}
+	};
+
+	if (Icon)
+	{
+		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+		Picture->SetBrushFromTexture(Icon);
+		USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+		Square->SetWidthOverride(120.f);
+		Square->SetHeightOverride(120.f);
+		Square->SetContent(Picture);
+		AddLine(Square, 0.f);
+	}
+	AddLine(SamsaraUI::MakeText(WidgetTree, FText::Format(LOCTEXT("PurchaseTitle", "{0} 구매"), Name), 24, true), 10.f);
+	AddLine(SamsaraUI::MakeText(WidgetTree, LOCTEXT("PurchaseNotice", "보유하지 않아 덱에 넣을 수 없습니다. 기간을 골라 사세요."), 16, false, MutedText), 4.f);
+	AddLine(SamsaraUI::MakeText(WidgetTree, FText::Format(LOCTEXT("PurchaseGold", "보유 골드 {0} (임시)"), FText::AsNumber(GI->GetGold())), 18, true, FLinearColor(1.f, 0.82f, 0.35f)), 8.f);
+
+	// 기간별 구매 버튼 (상점과 같은 가격)
+	UHorizontalBox* Periods = WidgetTree->ConstructWidget<UHorizontalBox>();
+	for (int32 PeriodIndex = 0; PeriodIndex <= static_cast<int32>(ESamsaraRentalPeriod::Permanent); ++PeriodIndex)
+	{
+		const ESamsaraRentalPeriod Period = static_cast<ESamsaraRentalPeriod>(PeriodIndex);
+		const int32 Price = Config->GetPrice(ShopCategory, Period);
+		if (Price < 0)
+		{
+			continue;
+		}
+		const FText PeriodText = StaticEnum<ESamsaraRentalPeriod>()->GetDisplayNameTextByValue(PeriodIndex);
+		USamsaraButton* Buy = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree,
+			FText::Format(LOCTEXT("PurchasePeriod", "{0}\n{1} 골드"), PeriodText, FText::AsNumber(Price)), 16, nullptr, USamsaraButton::StaticClass()));
+		Buy->Payload = PeriodIndex;
+		Buy->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandlePurchaseBuy);
+		const bool bCanBuy = GI->GetGold() >= Price;
+		Buy->SetIsEnabled(bCanBuy);
+		Buy->SetRenderOpacity(bCanBuy ? 1.f : 0.4f);
+		if (UHorizontalBoxSlot* BuySlot = Periods->AddChildToHorizontalBox(Buy))
+		{
+			BuySlot->SetPadding(FMargin(4.f, 0.f));
+		}
+	}
+	AddLine(Periods, 16.f);
+
+	USamsaraButton* Cancel = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("PurchaseCancel", "취소"), 18, nullptr, USamsaraButton::StaticClass()));
+	Cancel->SetBackgroundColor(FLinearColor(0.6f, 0.6f, 0.65f));
+	Cancel->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandlePurchaseCancel);
+	AddLine(Cancel, 16.f);
+
+	PurchasePopup->SetContent(Box);
+	PurchasePopup->SetVisibility(ESlateVisibility::Visible);
+}
+
+void USamsaraDeckEditWidget::HandlePurchaseBuy(int32 PeriodIndex)
+{
+	USamsaraGameInstance* GI = GetGI();
+	if (!GI)
+	{
+		return;
+	}
+	FText Error;
+	const ESamsaraRentalPeriod Period = static_cast<ESamsaraRentalPeriod>(PeriodIndex);
+	if (GI->Buy(static_cast<ESamsaraShopCategory>(PurchaseCategory), PurchaseId, Period, Error))
+	{
+		ShowHint(FText::Format(LOCTEXT("PurchaseDone", "구매 완료 ({0}). 이제 덱에 넣을 수 있습니다."), StaticEnum<ESamsaraRentalPeriod>()->GetDisplayNameTextByValue(PeriodIndex)));
+	}
+	else
+	{
+		ShowHint(Error);
+	}
+	PurchasePopup->SetVisibility(ESlateVisibility::Collapsed);
+	Refresh();
+}
+
+void USamsaraDeckEditWidget::HandlePurchaseCancel(int32 /*Unused*/)
+{
+	PurchasePopup->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void USamsaraDeckEditWidget::HandleBuySlotCharacter(int32 /*Unused*/)
+{
+	const USamsaraGameInstance* GI = GetGI();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (Deck && Deck->Slots.IsValidIndex(SelectedSlot))
+	{
+		OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Character), Deck->Slots[SelectedSlot].CharacterId);
+	}
+}
+
+void USamsaraDeckEditWidget::HandleBuySlotWeapon(int32 /*Unused*/)
+{
+	const USamsaraGameInstance* GI = GetGI();
+	const FSamsaraDeck* Deck = GI ? GI->GetSelectedDeck() : nullptr;
+	if (Deck && Deck->Slots.IsValidIndex(SelectedSlot))
+	{
+		OpenPurchase(static_cast<uint8>(ESamsaraShopCategory::Weapon), Deck->Slots[SelectedSlot].WeaponId);
+	}
 }
 
 void USamsaraDeckEditWidget::HandleClose(int32 /*Unused*/)
