@@ -65,6 +65,10 @@ public:
 	/** 이동 지점까지의 최단 경로. 갈 수 없으면 false. bOutInRange 는 속도 한도 안인지.
 	 *  벽 뒤에 숨은 적이 서 있는 자리는 알 수 없으므로 막지 않는다 (서버가 실행할 때 그 앞에서 멈춘다) */
 	bool FindMovePath(const ASamsaraBattleUnit& Unit, const FVector& Point, TArray<FVector>& OutPath, bool& bOutInRange) const;
+
+	/** 유닛이 이번 턴에 설 수 있는 바닥. OutTriangles 는 점 3개가 삼각형 하나, OutEdges 는 점 2개가 경계선 하나 */
+	UFUNCTION(BlueprintCallable, Category = "Battle")
+	void BuildMoveArea(const ASamsaraBattleUnit* Unit, TArray<FVector>& OutTriangles, TArray<FVector>& OutEdges) const;
 	float GetBasicRange(const ASamsaraBattleUnit& Unit) const;
 
 protected:

@@ -23,6 +23,7 @@ namespace
 	const FLinearColor OkColor(0.1f, 1.f, 0.3f);
 	const FLinearColor BadColor(1.f, 0.1f, 0.1f);
 	const FLinearColor SkillColor(1.f, 0.7f, 0.1f);
+	const FColor MoveAreaColor(30, 200, 90, 30);
 	constexpr float CameraBlendTime = 0.4f;
 }
 
@@ -56,6 +57,10 @@ void ASamsaraBattlePlayerController::SetupLocal()
 	Lines = NewObject<ULineBatchComponent>(LineActor);
 	LineActor->SetRootComponent(Lines);
 	Lines->RegisterComponent();
+
+	MoveArea = NewObject<ULineBatchComponent>(LineActor);
+	MoveArea->SetupAttachment(Lines);
+	MoveArea->RegisterComponent();
 
 	Fog = NewObject<UPostProcessComponent>(LineActor);
 	Fog->bUnbound = true;
@@ -283,6 +288,7 @@ void ASamsaraBattlePlayerController::BeginMoveTargeting()
 	// 이동 지점이 바뀌면 사거리 기준도 바뀌므로 스킬 지점도 다시 정한다
 	ClearOrder();
 	Targeting = ESamsaraTargeting::Move;
+	ShowMoveArea();
 }
 
 void ASamsaraBattlePlayerController::BeginSkillTargeting(ESamsaraSkillSlot SkillSlot)
@@ -387,6 +393,35 @@ void ASamsaraBattlePlayerController::DrawRing(const FVector& Center, float RingR
 	}
 }
 
+void ASamsaraBattlePlayerController::ShowMoveArea()
+{
+	TArray<FVector> Triangles;
+	TArray<FVector> Edges;
+	GetBattle()->BuildMoveArea(SelectedUnit, Triangles, Edges);
+
+	MoveArea->Flush();
+	const FVector Lift(0.0, 0.0, 4.0); // 바닥과 겹쳐 깜빡이지 않게 조금 띄운다
+	TArray<int32> Indices;
+	Indices.Reserve(Triangles.Num() * 2);
+	for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
+	{
+		// 어느 쪽에서 봐도 보이도록 양면으로 그린다
+		Indices.Append({ Index, Index + 1, Index + 2, Index, Index + 2, Index + 1 });
+	}
+	for (FVector& Vertex : Triangles)
+	{
+		Vertex += Lift;
+	}
+	if (!Triangles.IsEmpty())
+	{
+		MoveArea->DrawMesh(Triangles, Indices, MoveAreaColor, SDPG_World, 0.f);
+	}
+	for (int32 Index = 0; Index + 1 < Edges.Num(); Index += 2)
+	{
+		MoveArea->DrawLine(Edges[Index] + Lift, Edges[Index + 1] + Lift, OkColor, SDPG_World, 6.f, 0.f);
+	}
+}
+
 void ASamsaraBattlePlayerController::DrawIndicators(const ASamsaraBattleGameState& Battle)
 {
 	if (!Lines)
@@ -394,6 +429,7 @@ void ASamsaraBattlePlayerController::DrawIndicators(const ASamsaraBattleGameStat
 		return;
 	}
 	Lines->Flush();
+	MoveArea->SetVisibility(Targeting == ESamsaraTargeting::Move && Battle.Phase == ESamsaraBattlePhase::Input);
 	if (Battle.Phase != ESamsaraBattlePhase::Input)
 	{
 		return;

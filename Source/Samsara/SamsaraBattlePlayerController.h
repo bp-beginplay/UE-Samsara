@@ -155,6 +155,8 @@ private:
 	void UpdateVision(const ASamsaraBattleGameState& Battle);
 	void UpdateView(const ASamsaraBattleGameState& Battle);
 	void DrawIndicators(const ASamsaraBattleGameState& Battle);
+	/** 고른 유닛이 이동할 수 있는 범위. 이동 지점을 고르는 동안만 보인다 */
+	void ShowMoveArea();
 	void DrawRing(const FVector& Center, float RingRadius, const FLinearColor& Color, float Thickness = 5.f);
 
 	UPROPERTY(Transient)
@@ -162,6 +164,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ULineBatchComponent> Lines;
+
+	/** 이동 가능 범위. 매 프레임 다시 계산하지 않도록 Lines 와 따로 둔다 */
+	UPROPERTY(Transient)
+	TObjectPtr<ULineBatchComponent> MoveArea;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPostProcessComponent> Fog;
