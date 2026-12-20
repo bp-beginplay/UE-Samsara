@@ -1,5 +1,6 @@
 #include "SamsaraBattleUnit.h"
 #include "SamsaraGameInstance.h"
+#include "SamsaraVision.h"
 #include "Animation/AnimationAsset.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -47,6 +48,9 @@ ASamsaraBattleUnit::ASamsaraBattleUnit()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(CameraArm);
 	Camera->SetConstraintAspectRatio(false);
+
+	Vision = CreateDefaultSubobject<USamsaraVisionComponent>(TEXT("Vision"));
+	Vision->BodyRadius = Radius;
 }
 
 void ASamsaraBattleUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -67,6 +71,7 @@ void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FS
 	Character = InCharacter;
 	CharacterId = InCharacter.Id;
 	Team = InTeam;
+	Vision->Team = InTeam;
 	Number = InNumber;
 	MaxHealth = FMath::Max(1, Character.Health + (Weapon ? Weapon->BonusHealth : 0));
 	Health = MaxHealth;
@@ -74,6 +79,11 @@ void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FS
 	Defense = Character.Defense + (Weapon ? Weapon->BonusDefense : 0);
 	Speed = Character.Speed + (Weapon ? Weapon->BonusSpeed : 0);
 	ApplyCharacter();
+}
+
+bool ASamsaraBattleUnit::IsSeen() const
+{
+	return Vision->IsSeen();
 }
 
 void ASamsaraBattleUnit::OnRep_CharacterId()
@@ -218,6 +228,7 @@ void ASamsaraBattleUnit::OnRep_Health(int32 OldHealth)
 
 void ASamsaraBattleUnit::PlayDeath()
 {
+	Vision->bGivesSight = false;
 	Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (UAnimationAsset* Asset = Character.DeathAnimation.LoadSynchronous())
 	{

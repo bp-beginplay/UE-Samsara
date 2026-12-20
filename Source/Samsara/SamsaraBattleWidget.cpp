@@ -212,7 +212,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 	{
 		const FText Popup = Label.Unit ? Label.Unit->GetPopup() : FText::GetEmpty();
 		FVector2D Position = FVector2D::ZeroVector;
-		const bool bShow = Label.Unit && (Label.Unit->IsAlive() || !Popup.IsEmpty())
+		const bool bShow = Label.Unit && Label.Unit->IsSeen() && (Label.Unit->IsAlive() || !Popup.IsEmpty())
 			&& UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(GetOwningPlayer(),
 				Label.Unit->GetFootLocation() + FVector(0, 0, 215), Position, false);
 		Label.Box->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

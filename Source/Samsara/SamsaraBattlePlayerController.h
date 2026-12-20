@@ -17,6 +17,8 @@ class ACameraActor;
 class ASamsaraBattleGameState;
 class ASamsaraBattleUnit;
 class ULineBatchComponent;
+class UMaterialInterface;
+class UPostProcessComponent;
 class USamsaraBattleWidget;
 
 UENUM(BlueprintType)
@@ -130,6 +132,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float TopDownFOV = 60.f;
 
+	/** 안 보이는 바닥을 어둡게 하는 포스트 프로세스 재질 */
+	UPROPERTY(EditAnywhere, Category = "Vision")
+	TSoftObjectPtr<UMaterialInterface> FogMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Materials/M_FogOfWar.M_FogOfWar")));
+
 private:
 	/** 로비에서 선택한 덱을 서버에 보낸다 */
 	UFUNCTION(Server, Reliable)
@@ -146,6 +152,7 @@ private:
 	/** 스킬 사거리를 재는 기준 위치 (이동 지점 또는 현재 위치) */
 	FVector GetSkillOrigin() const;
 
+	void UpdateVision(const ASamsaraBattleGameState& Battle);
 	void UpdateView(const ASamsaraBattleGameState& Battle);
 	void DrawIndicators(const ASamsaraBattleGameState& Battle);
 	void DrawRing(const FVector& Center, float RingRadius, const FLinearColor& Color, float Thickness = 5.f);
@@ -155,6 +162,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ULineBatchComponent> Lines;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPostProcessComponent> Fog;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USamsaraBattleWidget> BattleWidget;

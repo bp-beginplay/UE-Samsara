@@ -52,6 +52,8 @@ private:
 	/** Winner 가 INDEX_NONE 이면 승패 없이 끝낸다 */
 	void Finish(int32 Winner);
 
+	/** 안 보이던 적이 이동 지점에 서 있으면 그 앞에서 멈추도록 경로를 줄인다 (임시) */
+	void StopBeforeHiddenEnemy(const ASamsaraBattleUnit& Unit, TArray<FVector>& Path) const;
 	ASamsaraBattleUnit* FindEnemyAt(const FVector& Point, int32 AttackerTeam) const;
 	void BeginSkill();
 	void TickExecution(float DeltaSeconds);

@@ -62,7 +62,8 @@ public:
 
 	const USamsaraBattleConfig& GetConfig() const;
 
-	/** 이동 지점까지의 최단 경로. 갈 수 없으면 false. bOutInRange 는 속도 한도 안인지 */
+	/** 이동 지점까지의 최단 경로. 갈 수 없으면 false. bOutInRange 는 속도 한도 안인지.
+	 *  벽 뒤에 숨은 적이 서 있는 자리는 알 수 없으므로 막지 않는다 (서버가 실행할 때 그 앞에서 멈춘다) */
 	bool FindMovePath(const ASamsaraBattleUnit& Unit, const FVector& Point, TArray<FVector>& OutPath, bool& bOutInRange) const;
 	float GetBasicRange(const ASamsaraBattleUnit& Unit) const;
 

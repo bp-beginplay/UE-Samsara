@@ -12,6 +12,7 @@ class UCameraComponent;
 class UCapsuleComponent;
 class USkeletalMeshComponent;
 class USpringArmComponent;
+class USamsaraVisionComponent;
 
 UCLASS()
 class SAMSARA_API ASamsaraBattleUnit : public AActor
@@ -47,6 +48,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Battle")
 	bool IsAlive() const { return Health > 0; }
+
+	/** 이 화면에서 보이는지 (벽 뒤의 적은 보이지 않는다) */
+	UFUNCTION(BlueprintPure, Category = "Battle")
+	bool IsSeen() const;
+
+	const USamsaraVisionComponent* GetVision() const { return Vision; }
 
 	/** 발밑 위치 */
 	FVector GetFootLocation() const { return GetActorLocation(); }
@@ -117,6 +124,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Battle")
 	TObjectPtr<UCameraComponent> Camera;
+
+	UPROPERTY(VisibleAnywhere, Category = "Battle")
+	TObjectPtr<USamsaraVisionComponent> Vision;
 
 	/** 걷는 속도, cm/s (연출용) */
 	UPROPERTY(EditAnywhere, Category = "Battle")

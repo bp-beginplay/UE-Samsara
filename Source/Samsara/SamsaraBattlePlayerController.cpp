@@ -4,11 +4,15 @@
 #include "SamsaraBattleUnit.h"
 #include "SamsaraBattleWidget.h"
 #include "SamsaraGameInstance.h"
+#include "SamsaraVision.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/LineBatchComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 
 #define LOCTEXT_NAMESPACE "SamsaraBattle"
@@ -53,6 +57,11 @@ void ASamsaraBattlePlayerController::SetupLocal()
 	LineActor->SetRootComponent(Lines);
 	Lines->RegisterComponent();
 
+	Fog = NewObject<UPostProcessComponent>(LineActor);
+	Fog->bUnbound = true;
+	Fog->SetupAttachment(Lines);
+	Fog->RegisterComponent();
+
 	TopDownCamera = GetWorld()->SpawnActor<ACameraActor>(TopDownLocation, TopDownRotation);
 	TopDownCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
 	TopDownCamera->GetCameraComponent()->SetFieldOfView(TopDownFOV);
@@ -85,14 +94,35 @@ void ASamsaraBattlePlayerController::PlayerTick(float DeltaSeconds)
 		SelectedUnit = nullptr;
 		ClearOrder();
 	}
+	UpdateVision(*Battle);
 	UpdateView(*Battle);
 	DrawIndicators(*Battle);
+}
+
+void ASamsaraBattlePlayerController::UpdateVision(const ASamsaraBattleGameState& Battle)
+{
+	// 혼자 양쪽을 조작할 때는 지금 턴인 팀의 시야로 본다. 전투가 끝나면 모두 보여 준다 (임시)
+	const bool bInBattle = Battle.Phase == ESamsaraBattlePhase::Input || Battle.Phase == ESamsaraBattlePhase::Executing;
+	const int32 ViewTeam = !bInBattle ? INDEX_NONE : GetNetMode() == NM_Standalone ? Battle.CurrentTeam : Team;
+	USamsaraVisionSubsystem* Vision = GetWorld()->GetSubsystem<USamsaraVisionSubsystem>();
+	Vision->UpdateView(ViewTeam);
+
+	if (Fog->Settings.WeightedBlendables.Array.IsEmpty())
+	{
+		if (UMaterialInterface* Material = FogMaterial.LoadSynchronous())
+		{
+			UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Material, this);
+			Instance->SetTextureParameterValue(TEXT("Mask"), Vision->GetMask());
+			Instance->SetScalarParameterValue(TEXT("MaskWorldSize"), USamsaraVisionSubsystem::MaskWorldSize);
+			Fog->Settings.AddBlendable(Instance, 1.f);
+		}
+	}
 }
 
 void ASamsaraBattlePlayerController::UpdateView(const ASamsaraBattleGameState& Battle)
 {
 	AActor* Desired = TopDownCamera;
-	if (Battle.ViewedUnit)
+	if (Battle.ViewedUnit && Battle.ViewedUnit->IsSeen()) // 안 보이는 적의 행동은 따라가지 않는다
 	{
 		Desired = Battle.ViewedUnit;
 	}
@@ -159,13 +189,29 @@ void ASamsaraBattlePlayerController::SetupInputComponent()
 
 bool ASamsaraBattlePlayerController::GetPointUnderCursor(FVector& OutPoint) const
 {
-	FHitResult Hit;
-	if (!GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	FVector Origin;
+	FVector Direction;
+	const ASamsaraBattleGameState* Battle = GetBattle();
+	if (!Battle || !DeprojectMousePositionToWorld(Origin, Direction))
 	{
 		return false;
 	}
-	const ASamsaraBattleUnit* Unit = Cast<ASamsaraBattleUnit>(Hit.GetActor());
-	OutPoint = Unit ? Unit->GetFootLocation() : FVector(Hit.ImpactPoint);
+	// 안 보이는 적이 마우스에 걸리면 위치가 드러나므로 무시한다
+	FCollisionQueryParams Params;
+	for (const ASamsaraBattleUnit* Unit : Battle->GetUnits())
+	{
+		if (!Unit->IsSeen())
+		{
+			Params.AddIgnoredActor(Unit);
+		}
+	}
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Direction * 100000.0, ECC_Visibility, Params))
+	{
+		return false;
+	}
+	const ASamsaraBattleUnit* HitUnit = Cast<ASamsaraBattleUnit>(Hit.GetActor());
+	OutPoint = HitUnit ? HitUnit->GetFootLocation() : FVector(Hit.ImpactPoint);
 	return true;
 }
 
@@ -355,7 +401,7 @@ void ASamsaraBattlePlayerController::DrawIndicators(const ASamsaraBattleGameStat
 
 	for (const ASamsaraBattleUnit* Unit : Battle.GetUnits())
 	{
-		if (Unit->IsAlive())
+		if (Unit->IsAlive() && Unit->IsSeen())
 		{
 			const bool bSelected = Unit == SelectedUnit;
 			DrawRing(Unit->GetFootLocation(), bSelected ? 80.f : 55.f, RingTeamColors[Unit->Team], bSelected ? 12.f : 5.f);

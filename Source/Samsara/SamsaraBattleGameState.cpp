@@ -1,5 +1,6 @@
 #include "SamsaraBattleGameState.h"
 #include "SamsaraBattleUnit.h"
+#include "SamsaraVision.h"
 #include "Engine/World.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
@@ -76,9 +77,11 @@ bool ASamsaraBattleGameState::FindMovePath(const ASamsaraBattleUnit& Unit, const
 	bOutInRange = false;
 
 	// 다른 유닛이 서 있는 자리에는 설 수 없다
+	const USamsaraVisionSubsystem* Vision = GetWorld()->GetSubsystem<USamsaraVisionSubsystem>();
 	for (const ASamsaraBattleUnit* Other : GetUnits())
 	{
-		if (Other != &Unit && Other->IsAlive() && FVector::Dist2D(Other->GetFootLocation(), Point) < ASamsaraBattleUnit::Radius * 2.f)
+		if (Other != &Unit && Other->IsAlive() && FVector::Dist2D(Other->GetFootLocation(), Point) < ASamsaraBattleUnit::Radius * 2.f
+			&& Vision->CanTeamSee(Unit.Team, Other->GetVision()))
 		{
 			return false;
 		}

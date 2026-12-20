@@ -219,7 +219,34 @@ void ASamsaraBattleGameMode::SubmitOrder(ASamsaraBattlePlayerController& Player,
 	State.ForceNetUpdate();
 	if (Order.bHasMovePoint)
 	{
+		StopBeforeHiddenEnemy(*Unit, Path);
 		Unit->MulticastStartMove(Path);
+	}
+}
+
+void ASamsaraBattleGameMode::StopBeforeHiddenEnemy(const ASamsaraBattleUnit& Unit, TArray<FVector>& Path) const
+{
+	constexpr float Gap = ASamsaraBattleUnit::Radius * 2.f;
+	constexpr float Step = 10.f;
+	auto IsBlocked = [this, &Unit](const FVector& Point)
+	{
+		return Battle().GetUnits().ContainsByPredicate([&](const ASamsaraBattleUnit* Other)
+		{
+			return Other != &Unit && Other->IsAlive() && FVector::Dist2D(Other->GetFootLocation(), Point) < Gap;
+		});
+	};
+	// 끝에서부터 조금씩 되돌아온다. 시작 위치까지 막혀 있으면 움직이지 않는다
+	while (Path.Num() > 1 && IsBlocked(Path.Last()))
+	{
+		const FVector Back = Path[Path.Num() - 2] - Path.Last();
+		if (Back.Size() <= Step)
+		{
+			Path.Pop();
+		}
+		else
+		{
+			Path.Last() += Back.GetSafeNormal() * Step;
+		}
 	}
 }
 
@@ -269,6 +296,13 @@ void ASamsaraBattleGameMode::BeginSkill()
 	bSkillStarted = true;
 	if (!bHasSkillPoint)
 	{
+		return;
+	}
+
+	// 숨은 적 때문에 이동을 일찍 멈춰 사거리 밖이 되었으면 스킬은 실행하지 않는다 (임시)
+	if (FVector::Dist2D(ActingUnit->GetFootLocation(), SkillPoint) > Battle().GetBasicRange(*ActingUnit) + 1.f)
+	{
+		ActingUnit->ShowPopup(LOCTEXT("Interrupted", "사거리 밖"));
 		return;
 	}
 
