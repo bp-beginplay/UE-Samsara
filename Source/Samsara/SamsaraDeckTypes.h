@@ -23,6 +23,33 @@ enum class ESamsaraWeaponType : uint8
 	Armor     UMETA(DisplayName = "방어구"),   // 방패 같이 공격을 막는 무기
 };
 
+/** 캐릭터 속성 (기획서: 무 / 어둠, 빛 / 불, 물, 바람, 땅) */
+UENUM(BlueprintType)
+enum class ESamsaraElement : uint8
+{
+	Undecided UMETA(DisplayName = "미정"),     // 캐릭터별 속성이 기획에서 정해지기 전
+	Neutral   UMETA(DisplayName = "무"),
+	Dark      UMETA(DisplayName = "어둠"),
+	Light     UMETA(DisplayName = "빛"),
+	Fire      UMETA(DisplayName = "불"),
+	Water     UMETA(DisplayName = "물"),
+	Wind      UMETA(DisplayName = "바람"),
+	Earth     UMETA(DisplayName = "땅"),
+};
+
+/** 캐릭터 스킬 1개 (내용은 기획 확정 후 채운다) */
+USTRUCT(BlueprintType)
+struct FSamsaraSkillDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skill", meta = (MultiLine = true))
+	FText Description;
+};
+
 /** 편성 가능한 캐릭터 1종 */
 USTRUCT(BlueprintType)
 struct FSamsaraCharacterDef
@@ -61,6 +88,14 @@ struct FSamsaraCharacterDef
 	/** 캐릭터 설명 (덱 편성 왼쪽 패널) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character", meta = (MultiLine = true))
 	FText Description;
+
+	/** 속성 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	ESamsaraElement Element = ESamsaraElement::Undecided;
+
+	/** 스킬 목록. 비어 있으면 구매창에 임시 칸이 나온다 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	TArray<FSamsaraSkillDef> Skills;
 
 	/** 스탯 (임시 값) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")

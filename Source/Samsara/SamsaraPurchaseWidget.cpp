@@ -17,7 +17,10 @@
 
 namespace
 {
-	constexpr float CharacterArtHeight = 660.f;
+	constexpr float CharacterArtHeight = 540.f; // 16:9 그림이면 폭 960
+	constexpr float InfoHeight = 226.f;
+	const FLinearColor InfoCardColor(0.045f, 0.045f, 0.065f, 1.f);
+	const FLinearColor InfoMuted(0.62f, 0.64f, 0.72f);
 	constexpr float WeaponArtHeight = 260.f;
 
 	FText PurchasePeriodName(int32 PeriodIndex)
@@ -48,6 +51,104 @@ void USamsaraPurchaseWidget::EnsureRoot()
 	}
 }
 
+UWidget* USamsaraPurchaseWidget::MakeCharacterInfo(const FSamsaraCharacterDef& Def, const USamsaraDeckConfig& Config)
+{
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	// 제목이 달린 카드 하나를 가로로 추가한다
+	auto AddCard = [this, Row](const FText& Title, float Width, bool bLast) -> UVerticalBox*
+	{
+		UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
+		Card->SetBrushColor(InfoCardColor);
+		Card->SetPadding(FMargin(16.f, 12.f));
+		UVerticalBox* Body = WidgetTree->ConstructWidget<UVerticalBox>();
+		Card->SetContent(Body);
+		Body->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, Title, 14, true, InfoMuted));
+		USizeBox* CardSize = WidgetTree->ConstructWidget<USizeBox>();
+		CardSize->SetWidthOverride(Width);
+		CardSize->SetHeightOverride(InfoHeight);
+		CardSize->SetContent(Card);
+		if (UHorizontalBoxSlot* CardSlot = Row->AddChildToHorizontalBox(CardSize))
+		{
+			CardSlot->SetPadding(FMargin(0.f, 0.f, bLast ? 0.f : 12.f, 0.f));
+		}
+		return Body;
+	};
+	// 왼쪽 이름, 오른쪽 값
+	auto AddPair = [this](UVerticalBox* Body, const FText& Label, const FText& Value, float Top, UTexture2D* Icon = nullptr)
+	{
+		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+		if (UHorizontalBoxSlot* LabelSlot = Line->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Label, 18, false, InfoMuted)))
+		{
+			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			LabelSlot->SetVerticalAlignment(VAlign_Center);
+			LabelSlot->SetHorizontalAlignment(HAlign_Left);
+		}
+		if (Icon)
+		{
+			UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+			Picture->SetBrushFromTexture(Icon);
+			Picture->SetDesiredSizeOverride(FVector2D(24.f, 24.f));
+			if (UHorizontalBoxSlot* IconSlot = Line->AddChildToHorizontalBox(Picture))
+			{
+				IconSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
+				IconSlot->SetVerticalAlignment(VAlign_Center);
+			}
+		}
+		if (UHorizontalBoxSlot* ValueSlot = Line->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, Value, 20, true)))
+		{
+			ValueSlot->SetVerticalAlignment(VAlign_Center);
+		}
+		if (UVerticalBoxSlot* LineSlot = Body->AddChildToVerticalBox(Line))
+		{
+			LineSlot->SetPadding(FMargin(0.f, Top, 0.f, 0.f));
+		}
+	};
+
+	// 스탯
+	UVerticalBox* Stats = AddCard(LOCTEXT("InfoStats", "스탯 (임시)"), 230.f, false);
+	AddPair(Stats, LOCTEXT("InfoHealth", "체력"), FText::AsNumber(Def.Health), 10.f);
+	AddPair(Stats, LOCTEXT("InfoAttack", "공격력"), FText::AsNumber(Def.Attack), 12.f);
+	AddPair(Stats, LOCTEXT("InfoDefense", "방어력"), FText::AsNumber(Def.Defense), 12.f);
+	AddPair(Stats, LOCTEXT("InfoSpeed", "속도"), FText::AsNumber(Def.Speed), 12.f);
+
+	// 속성, 시너지(특성), 무기 종류
+	UVerticalBox* Traits = AddCard(LOCTEXT("InfoTraits", "속성 · 시너지"), 300.f, false);
+	AddPair(Traits, LOCTEXT("InfoElement", "속성"), StaticEnum<ESamsaraElement>()->GetDisplayNameTextByValue(static_cast<int64>(Def.Element)), 10.f);
+	AddPair(Traits, LOCTEXT("InfoWeapon", "무기"), USamsaraDeckConfig::GetWeaponTypeName(Def.WeaponType), 12.f);
+	AddPair(Traits, LOCTEXT("InfoSynergy", "시너지"), Def.Trait, 12.f, Def.TraitIcon.LoadSynchronous());
+	if (UVerticalBoxSlot* TierSlot = Traits->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree,
+		FText::Format(LOCTEXT("InfoTiers", "동 {0}명 · 은 {1}명 · 금 {2}명"), Config.BronzeCount, Config.SilverCount, Config.GoldCount), 16, false, InfoMuted)))
+	{
+		TierSlot->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
+		TierSlot->SetHorizontalAlignment(HAlign_Right);
+	}
+
+	// 스킬. 기획이 정해지기 전에는 임시 칸 3개
+	TArray<FSamsaraSkillDef> Skills = Def.Skills;
+	const bool bPlaceholder = Skills.IsEmpty();
+	for (int32 Index = 0; bPlaceholder && Index < 3; ++Index)
+	{
+		FSamsaraSkillDef& Skill = Skills.AddDefaulted_GetRef();
+		Skill.DisplayName = FText::Format(LOCTEXT("InfoSkillName", "스킬 {0}"), Index + 1);
+		Skill.Description = LOCTEXT("InfoSkillDescription", "내용 미정");
+	}
+	UVerticalBox* SkillBody = AddCard(bPlaceholder ? LOCTEXT("InfoSkillsTemp", "스킬 (임시)") : LOCTEXT("InfoSkills", "스킬"), 406.f, true);
+	for (int32 Index = 0; Index < Skills.Num(); ++Index)
+	{
+		if (UVerticalBoxSlot* NameSlot = SkillBody->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, Skills[Index].DisplayName, 18, true)))
+		{
+			NameSlot->SetPadding(FMargin(0.f, Index == 0 ? 8.f : 7.f, 0.f, 0.f));
+			NameSlot->SetHorizontalAlignment(HAlign_Left);
+		}
+		UTextBlock* Description = SamsaraUI::MakeText(WidgetTree, Skills[Index].Description, 15, false, InfoMuted);
+		Description->SetJustification(ETextJustify::Left);
+		Description->SetAutoWrapText(true);
+		SkillBody->AddChildToVerticalBox(Description);
+	}
+	return Row;
+}
+
 void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 {
 	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
@@ -63,10 +164,12 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 	FText Name = FText::FromName(ItemId);
 	UTexture2D* Art = nullptr;
 	float ArtHeight = WeaponArtHeight;
+	const FSamsaraCharacterDef* Character = nullptr;
 	if (Category == ESamsaraShopCategory::Character)
 	{
 		if (const FSamsaraCharacterDef* Def = Config->FindCharacter(ItemId))
 		{
+			Character = Def;
 			Name = Def->DisplayName;
 			Art = Def->Illustration.LoadSynchronous();
 			if (!Art)
@@ -126,6 +229,12 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 	AddLine(SamsaraUI::MakeText(WidgetTree, FText::Format(LOCTEXT("StatusGold", "{0}  ·  보유 골드 {1} (임시)"), Status, FText::AsNumber(GI->GetGold())),
 		18, true, FLinearColor(1.f, 0.82f, 0.35f)), 4.f);
 
+	// 가운데: 캐릭터 정보
+	if (Character)
+	{
+		AddLine(MakeCharacterInfo(*Character, *Config), 10.f);
+	}
+
 	// 아래: 기간별 구매 버튼 (팔지 않는 기간은 없음)
 	UHorizontalBox* Periods = WidgetTree->ConstructWidget<UHorizontalBox>();
 	for (int32 PeriodIndex = 0; PeriodIndex <= static_cast<int32>(ESamsaraRentalPeriod::Permanent); ++PeriodIndex)
@@ -148,12 +257,14 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 			BuySlot->SetPadding(FMargin(4.f, 0.f));
 		}
 	}
-	AddLine(Periods, 14.f);
-
 	USamsaraButton* Cancel = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Cancel", "취소"), 18, nullptr, USamsaraButton::StaticClass()));
 	Cancel->SetBackgroundColor(FLinearColor(0.6f, 0.6f, 0.65f));
 	Cancel->OnClickedWithPayload.BindUObject(this, &USamsaraPurchaseWidget::HandleCancel);
-	AddLine(Cancel, 14.f);
+	if (UHorizontalBoxSlot* CancelSlot = Periods->AddChildToHorizontalBox(Cancel))
+	{
+		CancelSlot->SetPadding(FMargin(24.f, 0.f, 4.f, 0.f));
+	}
+	AddLine(Periods, 14.f);
 
 	Backdrop->SetContent(Box);
 	SetVisibility(ESlateVisibility::Visible);

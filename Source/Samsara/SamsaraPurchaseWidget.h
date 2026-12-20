@@ -1,5 +1,5 @@
-// Samsara - 구매창 (상점과 덱 편성이 같이 쓴다)
-// 위에 캐릭터 전체 일러스트(무기는 무기 이미지), 그 아래에 기간별 구매 버튼.
+﻿// Samsara - 구매창 (상점과 덱 편성이 같이 쓴다)
+// 위에 가로로 긴 캐릭터 일러스트(무기는 무기 이미지), 그 아래에 스탯·속성·시너지·스킬, 맨 아래에 기간별 구매 버튼.
 
 #pragma once
 
@@ -29,6 +29,8 @@ protected:
 
 private:
 	void EnsureRoot();
+	/** 캐릭터 정보 한 줄: 스탯 | 속성·시너지·무기 | 스킬 */
+	class UWidget* MakeCharacterInfo(const struct FSamsaraCharacterDef& Def, const class USamsaraDeckConfig& Config);
 	void HandleBuy(int32 PeriodIndex);
 	void HandleCancel(int32 Unused);
 
