@@ -91,6 +91,6 @@ public:
 	/** 데미지 (임시 공식): 공격력² / (공격력 + 방어력) x 속성 배율 x 치명타. 약점이면 방어력 0, 방어 반응이면 방어력 2배 */
 	int32 CalcDamage(float Attack, float Defense, float ElementMultiplier, bool bCritical, bool bWeakness, bool bGuard) const;
 
-	/** 확률이 높은 반응부터 차례로 판정한다. Roll 은 0~1 난수를 돌려주는 함수 */
-	ESamsaraReaction RollReaction(TFunctionRef<float()> Roll) const;
+	/** 확률이 높은 반응부터 차례로 판정한다. Roll 은 0~1 난수를 돌려주는 함수. bCanCounter 가 false 면(공격자가 사거리 밖) 반격은 건너뛴다 */
+	ESamsaraReaction RollReaction(TFunctionRef<float()> Roll, bool bCanCounter) const;
 };

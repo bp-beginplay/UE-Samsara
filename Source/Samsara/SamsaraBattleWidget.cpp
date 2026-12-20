@@ -183,11 +183,11 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		}
 		else if (Battle->HasMovePoint() || Battle->HasSkillPoint())
 		{
-			Guide = LOCTEXT("GuideExecute", "Q: 이동   F: 기본공격   E, R: 일반스킬   T: 궁극기   스페이스바: 실행");
+			Guide = LOCTEXT("GuideExecute", "Q: 이동   F: 기본공격   스페이스바: 실행");
 		}
 		else
 		{
-			Guide = LOCTEXT("GuideOrder", "Q: 이동   F: 기본공격   E, R: 일반스킬   T: 궁극기");
+			Guide = LOCTEXT("GuideOrder", "Q: 이동   F: 기본공격");
 		}
 	}
 	UnitText->SetText(UnitInfo);

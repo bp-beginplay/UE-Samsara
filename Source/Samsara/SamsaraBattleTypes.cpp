@@ -52,12 +52,15 @@ int32 USamsaraBattleConfig::CalcDamage(float Attack, float Defense, float Elemen
 	return FMath::RoundToInt32(Damage);
 }
 
-ESamsaraReaction USamsaraBattleConfig::RollReaction(TFunctionRef<float()> Roll) const
+ESamsaraReaction USamsaraBattleConfig::RollReaction(TFunctionRef<float()> Roll, bool bCanCounter) const
 {
 	TArray<TPair<float, ESamsaraReaction>> Order;
 	Order.Emplace(EvadeChance, ESamsaraReaction::Evade);
 	Order.Emplace(GuardChance, ESamsaraReaction::Guard);
-	Order.Emplace(CounterChance, ESamsaraReaction::Counter);
+	if (bCanCounter)
+	{
+		Order.Emplace(CounterChance, ESamsaraReaction::Counter);
+	}
 	Order.StableSort([](const TPair<float, ESamsaraReaction>& A, const TPair<float, ESamsaraReaction>& B) { return A.Key > B.Key; });
 
 	for (const TPair<float, ESamsaraReaction>& Entry : Order)
@@ -100,14 +103,16 @@ bool FSamsaraBattleRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("미정"), Element(E::Undecided, E::Undecided), 1.f);
 
 	// 판정 순서: 방어 20% -> 반격 15% -> 회피 10%
-	auto Reaction = [Config](TArray<float> Rolls)
+	auto Reaction = [Config](TArray<float> Rolls, bool bCanCounter = true)
 	{
 		int32 Index = 0;
-		return Config->RollReaction([&Rolls, &Index]() { return Rolls[Index++]; });
+		return Config->RollReaction([&Rolls, &Index]() { return Rolls[Index++]; }, bCanCounter);
 	};
 	TestTrue(TEXT("첫 판정은 방어"), Reaction({ 0.05f }) == ESamsaraReaction::Guard);
 	TestTrue(TEXT("둘째 판정은 반격"), Reaction({ 0.9f, 0.05f }) == ESamsaraReaction::Counter);
 	TestTrue(TEXT("셋째 판정은 회피"), Reaction({ 0.9f, 0.9f, 0.05f }) == ESamsaraReaction::Evade);
+	TestTrue(TEXT("사거리 밖이면 반격을 건너뛰고 회피 판정"), Reaction({ 0.9f, 0.05f }, false) == ESamsaraReaction::Evade);
+	TestTrue(TEXT("사거리 밖이면 반격 없음"), Reaction({ 0.9f, 0.12f }, false) == ESamsaraReaction::None);
 	TestTrue(TEXT("모두 실패"), Reaction({ 0.9f, 0.9f, 0.9f }) == ESamsaraReaction::None);
 	return true;
 }

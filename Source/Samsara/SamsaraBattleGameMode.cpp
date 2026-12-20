@@ -497,10 +497,12 @@ void ASamsaraBattleGameMode::ResolveAttack(const FAttackStep& Step)
 		return;
 	}
 
+	// 반격은 공격자가 자신의 기본공격 사거리 안에 있을 때만 한다
+	const bool bCanCounter = FVector::Dist2D(Attacker->GetFootLocation(), Target->GetFootLocation()) <= GetBasicRange(*Target);
 	// 반격에 의한 피격 반응은 일어나지 않는다
 	const ESamsaraReaction Reaction = Step.Kind == EAttackKind::Counter
 		? ESamsaraReaction::None
-		: Config->RollReaction([]() { return FMath::FRand(); });
+		: Config->RollReaction([]() { return FMath::FRand(); }, bCanCounter);
 
 	if (Reaction == ESamsaraReaction::Evade)
 	{
@@ -522,9 +524,10 @@ void ASamsaraBattleGameMode::ResolveAttack(const FAttackStep& Step)
 	if (bCritical)                           Text = TEXT("치명타 ") + Text;
 	Target->ShowPopup(FText::FromString(Text));
 
-	UE_LOG(LogTemp, Log, TEXT("[Battle] %s -> %s kind=%d reaction=%d crit=%d weak=%d damage=%d hp=%d"),
+	UE_LOG(LogTemp, Log, TEXT("[Battle] %s -> %s kind=%d reaction=%d crit=%d weak=%d damage=%d hp=%d dist=%.0f range=%.0f"),
 		*Attacker->GetCharacter().Id.ToString(), *Target->GetCharacter().Id.ToString(), static_cast<int32>(Step.Kind),
-		static_cast<int32>(Reaction), bCritical ? 1 : 0, bWeakness ? 1 : 0, Damage, Target->Health);
+		static_cast<int32>(Reaction), bCritical ? 1 : 0, bWeakness ? 1 : 0, Damage, Target->Health,
+		FVector::Dist2D(Attacker->GetFootLocation(), Target->GetFootLocation()), GetBasicRange(*Target));
 
 	if (Reaction == ESamsaraReaction::Counter && Target->IsAlive())
 	{
