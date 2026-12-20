@@ -54,16 +54,34 @@ FVector USamsaraVisionComponent::GetEyeLocation() const
 
 void USamsaraVisionComponent::SetSeen(bool bInSeen)
 {
-	if (bSeen == bInSeen)
+	if (bSeen && bInSeen)
 	{
 		return;
 	}
 	bSeen = bInSeen;
 	// 액터의 SetActorHiddenInGame 은 상대 화면에도 복제되므로 쓰지 않는다
-	if (USceneComponent* Root = GetOwner()->GetRootComponent())
+	if (bSeen)
 	{
-		Root->SetHiddenInGame(!bSeen, true);
+		for (const TWeakObjectPtr<UPrimitiveComponent>& Component : HiddenComponents)
+		{
+			if (Component.IsValid())
+			{
+				Component->SetHiddenInGame(false);
+			}
+		}
+		HiddenComponents.Reset();
+		return;
 	}
+	// 숨어 있는 동안 새로 생기는 이펙트도 숨기도록 매번 확인한다.
+	// 카메라 모형이나 충돌 캡슐처럼 원래 숨겨진 것은 다시 켜지 않도록, 지금 보이는 것만 숨기고 기억해 둔다
+	GetOwner()->ForEachComponent<UPrimitiveComponent>(false, [this](UPrimitiveComponent* Component)
+	{
+		if (!Component->bHiddenInGame)
+		{
+			Component->SetHiddenInGame(true);
+			HiddenComponents.Add(Component);
+		}
+	});
 }
 
 // --- 시야 계산 ---

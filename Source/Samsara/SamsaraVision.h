@@ -56,6 +56,9 @@ private:
 	/** 화면마다 다르므로 복제되지 않는 방식으로 숨긴다 */
 	void SetSeen(bool bInSeen);
 	bool bSeen = true;
+
+	/** 안 보이게 하려고 숨긴 컴포넌트. 다시 보일 때 이것만 켠다 */
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> HiddenComponents;
 };
 
 UCLASS()
