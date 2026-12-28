@@ -143,7 +143,7 @@ void USamsaraBattleWidget::BuildActionButtons()
 			Entry.Action = Item.Action;
 
 			// 버튼 안에 위는 행동 이름, 아래는 키
-						Entry.Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Item.Name, 14, nullptr, USamsaraButton::StaticClass()));
+			Entry.Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Item.Name, 14, nullptr, USamsaraButton::StaticClass()));
 			Entry.Button->Payload = static_cast<int32>(Item.Action);
 			Entry.Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleActionButtonClicked);
 			UVerticalBox* Texts = WidgetTree->ConstructWidget<UVerticalBox>();
