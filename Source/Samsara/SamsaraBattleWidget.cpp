@@ -2,13 +2,21 @@
 #include "SamsaraBattleGameState.h"
 #include "SamsaraBattlePlayerController.h"
 #include "SamsaraBattleUnit.h"
+#include "SamsaraButton.h"
 #include "SamsaraUIStyle.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
+#include "Components/ButtonSlot.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/UniformGridSlot.h"
+#include "Engine/Texture2D.h"
 #include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -85,7 +93,148 @@ void USamsaraBattleWidget::BuildLayout()
 		ButtonSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		ButtonSlot->SetAutoSize(true);
 	}
+	// 좌측 하단: 유닛 선택 버튼 (한 줄에 3개)
+	UnitButtonGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+	UnitButtonGrid->SetSlotPadding(FMargin(4.f));
+	// 밝은 바닥 위에서도 이름이 읽히도록 어두운 바탕을 깐다
+	UnitButtonPanel = WidgetTree->ConstructWidget<UBorder>();
+	UnitButtonPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	UnitButtonPanel->SetPadding(FMargin(6.f));
+	UnitButtonPanel->SetContent(UnitButtonGrid);
+	if (UCanvasPanelSlot* GridSlot = Root->AddChildToCanvas(UnitButtonPanel))
+	{
+		GridSlot->SetAnchors(FAnchors(0.f, 1.f));
+		GridSlot->SetAlignment(FVector2D(0.f, 1.f));
+		GridSlot->SetPosition(FVector2D(16.f, -16.f));
+		GridSlot->SetAutoSize(true);
+	}
 	BuildCover();
+}
+
+void USamsaraBattleWidget::UpdateUnitButtons(const ASamsaraBattleGameState& Battle, const ASamsaraBattlePlayerController& Player)
+{
+	const bool bAlone = GetWorld()->GetNetMode() == NM_Standalone;
+	const int32 MyTeam = bAlone ? Battle.CurrentTeam : Player.Team;
+	TArray<ASamsaraBattleUnit*> Mine = Battle.GetUnits().FilterByPredicate([MyTeam](const ASamsaraBattleUnit* Unit)
+	{
+		return Unit->Team == MyTeam && !Unit->GetCharacter().Id.IsNone();
+	});
+	Mine.Sort([](const ASamsaraBattleUnit& A, const ASamsaraBattleUnit& B) { return A.Number < B.Number; });
+
+	bool bSame = Mine.Num() == UnitButtons.Num();
+	for (int32 Index = 0; bSame && Index < Mine.Num(); ++Index)
+	{
+		bSame = UnitButtons[Index].Unit == Mine[Index];
+	}
+	if (!bSame)
+	{
+		UnitButtonGrid->ClearChildren();
+		UnitButtons.Reset();
+		constexpr int32 Columns = 3;
+		for (int32 Index = 0; Index < Mine.Num(); ++Index)
+		{
+			ASamsaraBattleUnit* Unit = Mine[Index];
+			FSamsaraUnitButton& Entry = UnitButtons.AddDefaulted_GetRef();
+			Entry.Unit = Unit;
+
+			Entry.Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Unit->GetCharacter().DisplayName, 11, nullptr, USamsaraButton::StaticClass()));
+			Entry.Button->Payload = Unit->Number;
+			Entry.Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleUnitButtonClicked);
+			Entry.Button->SetToolTipText(Unit->GetCharacter().DisplayName);
+			if (UTexture2D* Face = Unit->GetCharacter().Icon.LoadSynchronous())
+			{
+				UImage* Picture = WidgetTree->ConstructWidget<UImage>();
+				Picture->SetBrushFromTexture(Face);
+				Entry.Button->SetContent(Picture);
+				FButtonStyle Style = Entry.Button->GetStyle();
+				Style.SetNormalPadding(FMargin(0.f));
+				Style.SetPressedPadding(FMargin(0.f));
+				Entry.Button->SetStyle(Style);
+				if (UButtonSlot* PictureSlot = Cast<UButtonSlot>(Picture->Slot))
+				{
+					PictureSlot->SetPadding(FMargin(2.f));
+					PictureSlot->SetHorizontalAlignment(HAlign_Fill);
+					PictureSlot->SetVerticalAlignment(VAlign_Fill);
+				}
+			}
+
+			// 얼굴 위 좌측 상단에 숫자키, 아래에 체력 막대를 겹친다 (클릭은 버튼으로 통과)
+			UOverlay* Stack = WidgetTree->ConstructWidget<UOverlay>();
+			if (UOverlaySlot* ButtonSlot = Stack->AddChildToOverlay(Entry.Button))
+			{
+				ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
+				ButtonSlot->SetVerticalAlignment(VAlign_Fill);
+			}
+			UTextBlock* KeyText = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Unit->Number), 14, true);
+			UBorder* KeyBack = WidgetTree->ConstructWidget<UBorder>();
+			KeyBack->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.75f));
+			KeyBack->SetPadding(FMargin(6.f, 0.f));
+			KeyBack->SetContent(KeyText);
+			KeyBack->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (UOverlaySlot* KeySlot = Stack->AddChildToOverlay(KeyBack))
+			{
+				KeySlot->SetHorizontalAlignment(HAlign_Left);
+				KeySlot->SetVerticalAlignment(VAlign_Top);
+				KeySlot->SetPadding(FMargin(4.f));
+			}
+			USizeBox* BarBox = WidgetTree->ConstructWidget<USizeBox>();
+			BarBox->SetHeightOverride(6.f);
+			BarBox->SetVisibility(ESlateVisibility::HitTestInvisible);
+			Entry.HealthBar = WidgetTree->ConstructWidget<UProgressBar>();
+			Entry.HealthBar->SetFillColorAndOpacity(TextTeamColors[Unit->Team]);
+			BarBox->AddChild(Entry.HealthBar);
+			if (UOverlaySlot* BarSlot = Stack->AddChildToOverlay(BarBox))
+			{
+				BarSlot->SetHorizontalAlignment(HAlign_Fill);
+				BarSlot->SetVerticalAlignment(VAlign_Bottom);
+				BarSlot->SetPadding(FMargin(4.f));
+			}
+
+			USizeBox* Square = WidgetTree->ConstructWidget<USizeBox>();
+			Square->SetWidthOverride(72.f);
+			Square->SetHeightOverride(72.f);
+			Square->SetContent(Stack);
+			Entry.Frame = WidgetTree->ConstructWidget<UBorder>();
+			Entry.Frame->SetPadding(FMargin(4.f));
+			Entry.Frame->SetContent(Square);
+
+			UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+			Column->AddChildToVerticalBox(Entry.Frame);
+			UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Unit->GetCharacter().DisplayName, 12, true);
+			AddShadow(NameText);
+			Entry.Name = NameText;
+			if (UVerticalBoxSlot* NameSlot = Column->AddChildToVerticalBox(NameText))
+			{
+				NameSlot->SetHorizontalAlignment(HAlign_Center);
+			}
+			if (UUniformGridSlot* CellSlot = UnitButtonGrid->AddChildToUniformGrid(Column, Index / Columns, Index % Columns))
+			{
+				CellSlot->SetHorizontalAlignment(HAlign_Center);
+			}
+		}
+	}
+
+	const bool bCanCommand = Player.CanCommand();
+	for (const FSamsaraUnitButton& Entry : UnitButtons)
+	{
+		const bool bAlive = Entry.Unit && Entry.Unit->IsAlive();
+		const bool bSelected = bCanCommand && Entry.Unit == Player.GetSelectedUnit();
+		Entry.Button->SetIsEnabled(bCanCommand && bAlive);
+		Entry.Button->SetHighlighted(bSelected);
+		Entry.Frame->SetBrushColor(bSelected ? FLinearColor(1.f, 0.75f, 0.25f) : FLinearColor(0.f, 0.f, 0.f, 0.5f));
+		Entry.Frame->SetRenderOpacity(bAlive ? 1.f : 0.35f);
+		Entry.Name->SetColorAndOpacity(FSlateColor(bSelected ? FLinearColor(1.f, 0.8f, 0.3f) : FLinearColor::White));
+		Entry.HealthBar->SetPercent(Entry.Unit ? static_cast<float>(Entry.Unit->Health) / FMath::Max(1, Entry.Unit->MaxHealth) : 0.f);
+	}
+	UnitButtonPanel->SetVisibility(UnitButtons.IsEmpty() ? ESlateVisibility::Collapsed : Battle.Phase == ESamsaraBattlePhase::Finished ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+}
+
+void USamsaraBattleWidget::HandleUnitButtonClicked(int32 Number)
+{
+	if (ASamsaraBattlePlayerController* Player = GetOwningPlayer<ASamsaraBattlePlayerController>())
+	{
+		Player->SelectUnit(Number);
+	}
 }
 
 void USamsaraBattleWidget::BuildCover()
@@ -242,6 +391,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		return;
 	}
 	BuildUnitLabels(*Battle);
+	UpdateUnitButtons(*Battle, *Player);
 
 	const ESamsaraBattlePhase Phase = Battle->Phase;
 	const bool bFinished = Phase == ESamsaraBattlePhase::Finished;
@@ -271,7 +421,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 
 		if (!Unit)
 		{
-			Guide = LOCTEXT("GuideSelect", "숫자키 1~6: 명령할 유닛 선택");
+			Guide = LOCTEXT("GuideSelect", "숫자키 1~6 또는 좌측 하단 버튼: 명령할 유닛 선택");
 		}
 		else if (Player->GetTargeting() == ESamsaraTargeting::Move)
 		{

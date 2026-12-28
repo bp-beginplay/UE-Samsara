@@ -11,10 +11,35 @@ class ASamsaraBattlePlayerController;
 class ASamsaraBattleUnit;
 class UBorder;
 class UButton;
+class USamsaraButton;
+class UUniformGridPanel;
 class UCanvasPanel;
 class UProgressBar;
 class UTextBlock;
 class UVerticalBox;
+
+/** 좌측 하단의 유닛 선택 버튼 */
+USTRUCT()
+struct FSamsaraUnitButton
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<ASamsaraBattleUnit> Unit;
+
+	UPROPERTY()
+	TObjectPtr<USamsaraButton> Button;
+
+	/** 조종 중이면 금색 테두리 */
+	UPROPERTY()
+	TObjectPtr<UBorder> Frame;
+
+	UPROPERTY()
+	TObjectPtr<UProgressBar> HealthBar;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> Name;
+};
 
 /** 유닛 머리 위 표시 */
 USTRUCT()
@@ -55,6 +80,19 @@ private:
 
 	UFUNCTION()
 	void HandleLobbyClicked();
+
+	/** 내 팀 유닛의 선택 버튼. 유닛이 복제되어 오거나 (혼자 조작할 때) 팀이 바뀌면 다시 만든다 */
+	void UpdateUnitButtons(const ASamsaraBattleGameState& Battle, const ASamsaraBattlePlayerController& Player);
+	void HandleUnitButtonClicked(int32 Number);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> UnitButtonPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUniformGridPanel> UnitButtonGrid;
+
+	UPROPERTY(Transient)
+	TArray<FSamsaraUnitButton> UnitButtons;
 
 	void BuildCover();
 	/** 로딩과 동전 던지기 동안 화면 전체를 가린다 */
