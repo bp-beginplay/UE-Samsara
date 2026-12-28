@@ -275,15 +275,15 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		}
 		else if (Player->GetTargeting() == ESamsaraTargeting::Move)
 		{
-			Guide = LOCTEXT("GuideMove", "좌클릭: 이동 지점 설정");
+			Guide = LOCTEXT("GuideMove", "좌클릭: 이동 지점 설정   우클릭: 취소");
 		}
 		else if (Player->GetTargeting() == ESamsaraTargeting::Skill)
 		{
-			Guide = LOCTEXT("GuideSkill", "좌클릭: 스킬 지점 설정");
+			Guide = LOCTEXT("GuideSkill", "좌클릭: 스킬 지점 설정   우클릭: 취소");
 		}
 		else if (Player->HasMovePoint() || Player->HasSkillPoint())
 		{
-			Guide = LOCTEXT("GuideExecute", "Q: 이동   F: 기본공격   스페이스바: 실행");
+			Guide = LOCTEXT("GuideExecute", "Q: 이동   F: 기본공격   스페이스바: 실행   우클릭: 취소");
 		}
 		else
 		{

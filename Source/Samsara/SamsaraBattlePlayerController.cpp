@@ -220,6 +220,7 @@ void ASamsaraBattlePlayerController::SetupInputComponent()
 	Bind(EKeys::T, [this]() { BeginSkillTargeting(ESamsaraSkillSlot::Ultimate); });
 	Bind(EKeys::SpaceBar, [this]() { ExecuteTurn(); });
 	Bind(EKeys::LeftMouseButton, [this]() { HandleClick(); });
+	Bind(EKeys::RightMouseButton, [this]() { CancelLast(); });
 }
 
 bool ASamsaraBattlePlayerController::GetPointUnderCursor(FVector& OutPoint) const
@@ -382,6 +383,41 @@ bool ASamsaraBattlePlayerController::ConfirmPoint(FVector Point)
 		return true;
 	}
 	return false;
+}
+
+bool ASamsaraBattlePlayerController::CancelLast()
+{
+	if (!CanCommand() || !SelectedUnit)
+	{
+		return false;
+	}
+	if (bHasSkillPoint)
+	{
+		// 스킬 지점(대상)만 지우고 같은 스킬의 지점을 다시 고르게 한다
+		bHasSkillPoint = false;
+		Targeting = ESamsaraTargeting::Skill;
+	}
+	else if (Targeting == ESamsaraTargeting::Skill)
+	{
+		Targeting = ESamsaraTargeting::None;
+	}
+	else if (bHasMovePoint)
+	{
+		// 이동 지점만 지우고 이동 지점을 다시 고르게 한다
+		bHasMovePoint = false;
+		MovePath.Reset();
+		Targeting = ESamsaraTargeting::Move;
+		ShowMoveArea();
+	}
+	else if (Targeting == ESamsaraTargeting::Move)
+	{
+		Targeting = ESamsaraTargeting::None;
+	}
+	else
+	{
+		return false;
+	}
+	return true;
 }
 
 void ASamsaraBattlePlayerController::ExecuteTurn()

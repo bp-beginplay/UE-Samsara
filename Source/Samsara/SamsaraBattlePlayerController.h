@@ -4,6 +4,7 @@
 // 턴 조작 (기획서):
 //   숫자키로 유닛 지정 -> Q + 좌클릭으로 이동 지점 -> F/E/R/T + 좌클릭으로 스킬 지점 -> 스페이스바로 실행 -> 다음 턴
 //   이동 지점을 정했으면 그 지점에서, 아니면 현재 위치에서 스킬 사거리를 잰다.
+//   우클릭은 마지막 입력부터 하나씩 취소한다: 스킬 지점 -> 스킬 -> 이동 지점 -> 이동
 
 #pragma once
 
@@ -88,6 +89,10 @@ public:
 	/** 좌클릭: 고르는 중인 지점을 정한다. 정할 수 없는 지점이면 false */
 	UFUNCTION(BlueprintCallable, Category = "Battle")
 	bool ConfirmPoint(FVector Point);
+
+	/** 우클릭: 마지막 입력 하나를 취소한다. 취소할 것이 없으면 false */
+	UFUNCTION(BlueprintCallable, Category = "Battle")
+	bool CancelLast();
 
 	/** 스페이스바 */
 	UFUNCTION(BlueprintCallable, Category = "Battle")
