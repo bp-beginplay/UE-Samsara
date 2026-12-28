@@ -20,6 +20,8 @@
 #include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -108,7 +110,138 @@ void USamsaraBattleWidget::BuildLayout()
 		GridSlot->SetPosition(FVector2D(16.f, -16.f));
 		GridSlot->SetAutoSize(true);
 	}
+	BuildActionButtons();
 	BuildCover();
+}
+
+void USamsaraBattleWidget::BuildActionButtons()
+{
+	struct FRowItem { ESamsaraActionButton Action; FText Name; FText Key; float Width; };
+	const TArray<TArray<FRowItem>> Rows = {
+		{
+			{ ESamsaraActionButton::SkillE, LOCTEXT("ActSkill1", "스킬1"), LOCTEXT("KeyE", "E"), 80.f },
+			{ ESamsaraActionButton::SkillR, LOCTEXT("ActSkill2", "스킬2"), LOCTEXT("KeyR", "R"), 80.f },
+			{ ESamsaraActionButton::Ultimate, LOCTEXT("ActSkill3", "스킬3"), LOCTEXT("KeyT", "T"), 80.f },
+		},
+		{
+			{ ESamsaraActionButton::Basic, LOCTEXT("ActBasic", "기본공격"), LOCTEXT("KeyF", "F"), 122.f },
+			{ ESamsaraActionButton::Move, LOCTEXT("ActMove", "이동"), LOCTEXT("KeyQ", "Q"), 122.f },
+		},
+		{
+			{ ESamsaraActionButton::Execute, LOCTEXT("ActExecute", "실행"), LOCTEXT("KeySpace", "스페이스바"), 122.f },
+			{ ESamsaraActionButton::Cancel, LOCTEXT("ActCancel", "취소"), LOCTEXT("KeyRightClick", "우클릭"), 122.f },
+		},
+	};
+
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	for (const TArray<FRowItem>& Row : Rows)
+	{
+		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+		for (const FRowItem& Item : Row)
+		{
+			FSamsaraActionButton& Entry = ActionButtons.AddDefaulted_GetRef();
+			Entry.Action = Item.Action;
+
+			// 버튼 안에 위는 행동 이름, 아래는 키
+						Entry.Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Item.Name, 14, nullptr, USamsaraButton::StaticClass()));
+			Entry.Button->Payload = static_cast<int32>(Item.Action);
+			Entry.Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleActionButtonClicked);
+			UVerticalBox* Texts = WidgetTree->ConstructWidget<UVerticalBox>();
+			UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Item.Name, 14, true, FLinearColor(0.05f, 0.05f, 0.07f));
+			UTextBlock* KeyText = SamsaraUI::MakeText(WidgetTree, Item.Key, 12, true, FLinearColor(0.35f, 0.22f, 0.02f));
+			Texts->AddChildToVerticalBox(NameText)->SetHorizontalAlignment(HAlign_Center);
+			Texts->AddChildToVerticalBox(KeyText)->SetHorizontalAlignment(HAlign_Center);
+			Entry.Button->SetContent(Texts);
+			if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Texts->Slot))
+			{
+				TextSlot->SetPadding(FMargin(2.f));
+				TextSlot->SetHorizontalAlignment(HAlign_Center);
+				TextSlot->SetVerticalAlignment(VAlign_Center);
+			}
+
+			USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>();
+			Box->SetWidthOverride(Item.Width);
+			Box->SetHeightOverride(52.f);
+			Box->SetContent(Entry.Button);
+			Entry.Frame = WidgetTree->ConstructWidget<UBorder>();
+			Entry.Frame->SetPadding(FMargin(3.f));
+			Entry.Frame->SetContent(Box);
+			if (UHorizontalBoxSlot* ItemSlot = Line->AddChildToHorizontalBox(Entry.Frame))
+			{
+				ItemSlot->SetPadding(FMargin(2.f));
+			}
+		}
+		if (UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(Line))
+		{
+			LineSlot->SetHorizontalAlignment(HAlign_Right);
+		}
+	}
+
+	ActionButtonPanel = WidgetTree->ConstructWidget<UBorder>();
+	ActionButtonPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	ActionButtonPanel->SetPadding(FMargin(6.f));
+	ActionButtonPanel->SetContent(Column);
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(ActionButtonPanel))
+	{
+		PanelSlot->SetAnchors(FAnchors(1.f, 1.f));
+		PanelSlot->SetAlignment(FVector2D(1.f, 1.f));
+		PanelSlot->SetPosition(FVector2D(-16.f, -16.f));
+		PanelSlot->SetAutoSize(true);
+	}
+}
+
+void USamsaraBattleWidget::UpdateActionButtons(const ASamsaraBattleGameState& Battle, const ASamsaraBattlePlayerController& Player)
+{
+	const bool bCanCommand = Player.CanCommand();
+	const bool bHasUnit = bCanCommand && Player.GetSelectedUnit();
+	const ESamsaraTargeting Targeting = Player.GetTargeting();
+	for (const FSamsaraActionButton& Entry : ActionButtons)
+	{
+		bool bEnabled = bHasUnit;
+		bool bActive = false;
+		switch (Entry.Action)
+		{
+		case ESamsaraActionButton::Basic:
+			bActive = Targeting == ESamsaraTargeting::Skill || Player.HasSkillPoint();
+			break;
+		case ESamsaraActionButton::Move:
+			bActive = Targeting == ESamsaraTargeting::Move || Player.HasMovePoint();
+			break;
+		case ESamsaraActionButton::Execute:
+			bEnabled = bHasUnit && (Player.HasMovePoint() || Player.HasSkillPoint());
+			break;
+		case ESamsaraActionButton::Cancel:
+			bEnabled = bHasUnit && (Targeting != ESamsaraTargeting::None || Player.HasMovePoint() || Player.HasSkillPoint());
+			break;
+		default:
+			// 스킬1~3은 내용이 미정이라 눌러도 안내만 나온다
+			break;
+		}
+		bActive = bActive && bHasUnit;
+		Entry.Button->SetIsEnabled(bEnabled);
+		Entry.Button->SetHighlighted(bActive);
+		Entry.Frame->SetBrushColor(bActive ? FLinearColor(1.f, 0.75f, 0.25f) : FLinearColor(0.f, 0.f, 0.f, 0.f));
+	}
+	ActionButtonPanel->SetVisibility(Battle.Phase == ESamsaraBattlePhase::Finished ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+}
+
+void USamsaraBattleWidget::HandleActionButtonClicked(int32 Action)
+{
+	ASamsaraBattlePlayerController* Player = GetOwningPlayer<ASamsaraBattlePlayerController>();
+	if (!Player)
+	{
+		return;
+	}
+	switch (static_cast<ESamsaraActionButton>(Action))
+	{
+	case ESamsaraActionButton::SkillE: Player->BeginSkillTargeting(ESamsaraSkillSlot::SkillE); break;
+	case ESamsaraActionButton::SkillR: Player->BeginSkillTargeting(ESamsaraSkillSlot::SkillR); break;
+	case ESamsaraActionButton::Ultimate: Player->BeginSkillTargeting(ESamsaraSkillSlot::Ultimate); break;
+	case ESamsaraActionButton::Basic: Player->BeginSkillTargeting(ESamsaraSkillSlot::Basic); break;
+	case ESamsaraActionButton::Move: Player->BeginMoveTargeting(); break;
+	case ESamsaraActionButton::Execute: Player->ExecuteTurn(); break;
+	case ESamsaraActionButton::Cancel: Player->CancelLast(); break;
+	}
 }
 
 void USamsaraBattleWidget::UpdateUnitButtons(const ASamsaraBattleGameState& Battle, const ASamsaraBattlePlayerController& Player)
@@ -392,6 +525,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 	}
 	BuildUnitLabels(*Battle);
 	UpdateUnitButtons(*Battle, *Player);
+	UpdateActionButtons(*Battle, *Player);
 
 	const ESamsaraBattlePhase Phase = Battle->Phase;
 	const bool bFinished = Phase == ESamsaraBattlePhase::Finished;

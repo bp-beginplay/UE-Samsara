@@ -41,6 +41,34 @@ struct FSamsaraUnitButton
 	TObjectPtr<UTextBlock> Name;
 };
 
+/** 우측 하단의 행동 버튼. 누르면 같은 키를 누른 것과 같다 */
+UENUM()
+enum class ESamsaraActionButton : uint8
+{
+	SkillE,
+	SkillR,
+	Ultimate,
+	Basic,
+	Move,
+	Execute,
+	Cancel,
+};
+
+USTRUCT()
+struct FSamsaraActionButton
+{
+	GENERATED_BODY()
+
+	ESamsaraActionButton Action = ESamsaraActionButton::Basic;
+
+	UPROPERTY()
+	TObjectPtr<USamsaraButton> Button;
+
+	/** 고르는 중이면 금색 테두리 */
+	UPROPERTY()
+	TObjectPtr<UBorder> Frame;
+};
+
 /** 유닛 머리 위 표시 */
 USTRUCT()
 struct FSamsaraUnitLabel
@@ -84,6 +112,16 @@ private:
 	/** 내 팀 유닛의 선택 버튼. 유닛이 복제되어 오거나 (혼자 조작할 때) 팀이 바뀌면 다시 만든다 */
 	void UpdateUnitButtons(const ASamsaraBattleGameState& Battle, const ASamsaraBattlePlayerController& Player);
 	void HandleUnitButtonClicked(int32 Number);
+
+	void BuildActionButtons();
+	void UpdateActionButtons(const ASamsaraBattleGameState& Battle, const ASamsaraBattlePlayerController& Player);
+	void HandleActionButtonClicked(int32 Action);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> ActionButtonPanel;
+
+	UPROPERTY(Transient)
+	TArray<FSamsaraActionButton> ActionButtons;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> UnitButtonPanel;
