@@ -387,6 +387,8 @@ bool ASamsaraBattlePlayerController::ConfirmPoint(FVector Point)
 
 bool ASamsaraBattlePlayerController::CancelLast()
 {
+	UE_LOG(LogTemp, Log, TEXT("Battle: 우클릭 취소 (명령 가능 %d, 유닛 %d, 스킬 지점 %d, 이동 지점 %d)"),
+		CanCommand(), SelectedUnit != nullptr, bHasSkillPoint, bHasMovePoint);
 	if (!CanCommand() || !SelectedUnit)
 	{
 		return false;
@@ -396,10 +398,12 @@ bool ASamsaraBattlePlayerController::CancelLast()
 		// 스킬 지점(대상)만 지우고 같은 스킬의 지점을 다시 고르게 한다
 		bHasSkillPoint = false;
 		Targeting = ESamsaraTargeting::Skill;
+		ShowNotice(LOCTEXT("CancelSkillPoint", "스킬 대상을 취소했습니다. 다시 좌클릭으로 고르세요."));
 	}
 	else if (Targeting == ESamsaraTargeting::Skill)
 	{
 		Targeting = ESamsaraTargeting::None;
+		ShowNotice(LOCTEXT("CancelSkill", "스킬을 취소했습니다."));
 	}
 	else if (bHasMovePoint)
 	{
@@ -408,10 +412,12 @@ bool ASamsaraBattlePlayerController::CancelLast()
 		MovePath.Reset();
 		Targeting = ESamsaraTargeting::Move;
 		ShowMoveArea();
+		ShowNotice(LOCTEXT("CancelMovePoint", "이동 지점을 취소했습니다. 다시 좌클릭으로 고르세요."));
 	}
 	else if (Targeting == ESamsaraTargeting::Move)
 	{
 		Targeting = ESamsaraTargeting::None;
+		ShowNotice(LOCTEXT("CancelMove", "이동을 취소했습니다."));
 	}
 	else
 	{
