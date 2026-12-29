@@ -76,6 +76,7 @@ void ASamsaraBattleUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(ASamsaraBattleUnit, Attack);
 	DOREPLIFETIME(ASamsaraBattleUnit, Defense);
 	DOREPLIFETIME(ASamsaraBattleUnit, Speed);
+	DOREPLIFETIME(ASamsaraBattleUnit, WeaponId);
 }
 
 void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FSamsaraWeaponDef* Weapon, int32 InTeam, int32 InNumber)
@@ -85,6 +86,7 @@ void ASamsaraBattleUnit::Setup(const FSamsaraCharacterDef& InCharacter, const FS
 	Team = InTeam;
 	Vision->Team = InTeam;
 	Number = InNumber;
+	WeaponId = Weapon ? Weapon->Id : NAME_None;
 	MaxHealth = FMath::Max(1, Character.Health + (Weapon ? Weapon->BonusHealth : 0));
 	Health = MaxHealth;
 	Attack = Character.Attack + (Weapon ? Weapon->BonusAttack : 0);

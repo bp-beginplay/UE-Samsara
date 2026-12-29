@@ -94,6 +94,10 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Battle")
 	int32 Speed = 0;
 
+	/** 장착 무기 (없으면 None) */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Battle")
+	FName WeaponId;
+
 	const FSamsaraCharacterDef& GetCharacter() const { return Character; }
 
 	static constexpr float Radius = 45.f;

@@ -180,6 +180,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> UnitInfoStats;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> UnitInfoWeapon;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> UnitInfoNoWeapon;
+
 	/** 얼굴 이미지를 마지막으로 넣은 유닛 */
 	UPROPERTY(Transient)
 	TObjectPtr<const ASamsaraBattleUnit> UnitInfoShown;

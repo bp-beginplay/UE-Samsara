@@ -3,6 +3,8 @@
 #include "SamsaraBattlePlayerController.h"
 #include "SamsaraBattleUnit.h"
 #include "SamsaraButton.h"
+#include "SamsaraDeckTypes.h"
+#include "SamsaraGameInstance.h"
 #include "SamsaraUIStyle.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
@@ -172,6 +174,45 @@ void USamsaraBattleWidget::BuildUnitInfo()
 		ColumnSlot->SetVerticalAlignment(VAlign_Center);
 	}
 
+	// 장착 무기: 이미지 위에 "장비", 장착하지 않았으면 빈 칸에 "없음"
+	UVerticalBox* WeaponColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+	UTextBlock* WeaponTitle = SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoWeapon", "장비"), 12, true, FLinearColor(0.8f, 0.8f, 0.8f));
+	WeaponColumn->AddChildToVerticalBox(WeaponTitle)->SetHorizontalAlignment(HAlign_Center);
+	UOverlay* WeaponStack = WidgetTree->ConstructWidget<UOverlay>();
+	UBorder* WeaponBack = WidgetTree->ConstructWidget<UBorder>();
+	WeaponBack->SetBrushColor(FLinearColor(0.08f, 0.08f, 0.1f, 1.f));
+	if (UOverlaySlot* BackSlot = WeaponStack->AddChildToOverlay(WeaponBack))
+	{
+		BackSlot->SetHorizontalAlignment(HAlign_Fill);
+		BackSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	UnitInfoWeapon = WidgetTree->ConstructWidget<UImage>();
+	if (UOverlaySlot* ImageSlot = WeaponStack->AddChildToOverlay(UnitInfoWeapon))
+	{
+		ImageSlot->SetHorizontalAlignment(HAlign_Fill);
+		ImageSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	UnitInfoNoWeapon = SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoNoWeapon", "없음"), 12, false, FLinearColor(0.6f, 0.6f, 0.6f));
+	if (UOverlaySlot* NoneSlot = WeaponStack->AddChildToOverlay(UnitInfoNoWeapon))
+	{
+		NoneSlot->SetHorizontalAlignment(HAlign_Center);
+		NoneSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	USizeBox* WeaponBox = WidgetTree->ConstructWidget<USizeBox>();
+	WeaponBox->SetWidthOverride(52.f);
+	WeaponBox->SetHeightOverride(52.f);
+	WeaponBox->SetContent(WeaponStack);
+	UBorder* WeaponFrame = WidgetTree->ConstructWidget<UBorder>();
+	WeaponFrame->SetBrushColor(FLinearColor(0.45f, 0.45f, 0.5f));
+	WeaponFrame->SetPadding(FMargin(2.f));
+	WeaponFrame->SetContent(WeaponBox);
+	WeaponColumn->AddChildToVerticalBox(WeaponFrame)->SetHorizontalAlignment(HAlign_Center);
+	if (UHorizontalBoxSlot* WeaponSlot = Row->AddChildToHorizontalBox(WeaponColumn))
+	{
+		WeaponSlot->SetVerticalAlignment(VAlign_Center);
+		WeaponSlot->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
+	}
+
 	UnitInfoPanel = WidgetTree->ConstructWidget<UBorder>();
 	UnitInfoPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
 	UnitInfoPanel->SetPadding(FMargin(8.f));
@@ -202,6 +243,26 @@ void USamsaraBattleWidget::UpdateUnitInfo(const ASamsaraBattleUnit* Unit)
 			UnitInfoFace->SetBrushFromTexture(Face);
 		}
 		UnitInfoName->SetText(FText::Format(LOCTEXT("UnitInfoName", "{0}  {1}"), Unit->Number, Unit->GetCharacter().DisplayName));
+	}
+	// 장착 무기는 유닛보다 늦게 복제될 수 있어 매번 확인한다
+	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
+	const USamsaraDeckConfig* DeckConfig = GI ? GI->GetDeckConfig() : nullptr;
+	const FSamsaraWeaponDef* Weapon = DeckConfig && !Unit->WeaponId.IsNone() ? DeckConfig->FindWeapon(Unit->WeaponId) : nullptr;
+	UTexture2D* WeaponTexture = Weapon ? Weapon->Icon.LoadSynchronous() : nullptr;
+	if (WeaponTexture)
+	{
+		if (UnitInfoWeapon->GetBrush().GetResourceObject() != WeaponTexture)
+		{
+			UnitInfoWeapon->SetBrushFromTexture(WeaponTexture);
+		}
+		UnitInfoWeapon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		UnitInfoNoWeapon->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	else
+	{
+		UnitInfoWeapon->SetVisibility(ESlateVisibility::Collapsed);
+		UnitInfoNoWeapon->SetText(Weapon ? Weapon->DisplayName : LOCTEXT("UnitInfoNoWeapon", "없음"));
+		UnitInfoNoWeapon->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 	UnitInfoHealthBar->SetPercent(static_cast<float>(Unit->Health) / FMath::Max(1, Unit->MaxHealth));
 	UnitInfoHealthText->SetText(FText::Format(LOCTEXT("UnitInfoHealth", "체력 {0} / {1}"), Unit->Health, Unit->MaxHealth));
@@ -688,12 +749,9 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		}
 		else if (Player->HasMovePoint() || Player->HasSkillPoint())
 		{
-			Guide = LOCTEXT("GuideExecute", "Q: 이동   F: 기본공격   스페이스바: 실행   우클릭: 취소");
+			Guide = LOCTEXT("GuideExecute", "스페이스바: 실행   우클릭: 취소");
 		}
-		else
-		{
-			Guide = LOCTEXT("GuideOrder", "Q: 이동   F: 기본공격");
-		}
+		// 아무것도 고르지 않았을 때는 우측 하단 버튼에 키가 나와 있어 안내하지 않는다
 	}
 	UpdateUnitInfo(Battle->Phase == ESamsaraBattlePhase::Input && Player->CanCommand() ? Player->GetSelectedUnit() : nullptr);
 	GuideText->SetText(Guide);
