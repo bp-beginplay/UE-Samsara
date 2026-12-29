@@ -16,11 +16,16 @@ class SAMSARA_API USamsaraButton : public UButton
 public:
 	USamsaraButton();
 
+	/** 눌렸을 때 알려 주는 번호 (위젯 블루프린트에서도 보이고 저장된다) */
+	UPROPERTY(EditAnywhere, Category = "Samsara")
 	int32 Payload = INDEX_NONE;
 	FSamsaraButtonClicked OnClickedWithPayload;
 
 	/** 선택 상태 표시 (배경색) */
 	void SetHighlighted(bool bHighlighted);
+
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
 
 private:
 	UFUNCTION()

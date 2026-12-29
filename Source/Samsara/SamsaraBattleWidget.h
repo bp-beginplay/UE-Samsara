@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "SamsaraUserWidget.h"
 #include "SamsaraBattleWidget.generated.h"
 
 class ASamsaraBattleGameState;
@@ -93,19 +93,22 @@ struct FSamsaraUnitLabel
 };
 
 UCLASS()
-class SAMSARA_API USamsaraBattleWidget : public UUserWidget
+class SAMSARA_API USamsaraBattleWidget : public USamsaraUserWidget
 {
 	GENERATED_BODY()
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void BuildLayout() override;
+	virtual void BindLayout() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
-	void BuildLayout();
+	/** 위젯 블루프린트에서 꼭 필요한 위젯을 모두 찾았는지 */
+	bool bLayoutReady = false;
+
 	/** 아직 표시가 없는 유닛의 표시를 만든다 (유닛은 하나씩 복제되어 온다) */
 	void BuildUnitLabels(const ASamsaraBattleGameState& Battle);
-	UTextBlock* AddText(const FVector2D& Anchor, int32 Size, const FLinearColor& Color);
+	UTextBlock* AddText(const FVector2D& Anchor, int32 Size, const FLinearColor& Color, const TCHAR* Name);
 
 	UFUNCTION()
 	void HandleLobbyClicked();

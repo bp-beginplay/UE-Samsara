@@ -112,7 +112,7 @@ void ASamsaraLobbyGameMode::SetupCameraAndUI()
 		PC->SetViewTarget(Camera);
 	}
 
-	LobbyWidget = CreateWidget<USamsaraLobbyWidget>(PC, USamsaraLobbyWidget::StaticClass());
+	LobbyWidget = CreateWidget<USamsaraLobbyWidget>(PC, USamsaraUserWidget::LoadWidgetClass<USamsaraLobbyWidget>(SamsaraWidgetPaths::Lobby));
 	LobbyWidget->AddToViewport();
 
 	FInputModeUIOnly InputMode;

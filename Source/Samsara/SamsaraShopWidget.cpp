@@ -1,4 +1,4 @@
-﻿#include "SamsaraShopWidget.h"
+#include "SamsaraShopWidget.h"
 #include "SamsaraButton.h"
 #include "SamsaraGameInstance.h"
 #include "SamsaraPurchaseWidget.h"
@@ -54,28 +54,45 @@ USamsaraGameInstance* USamsaraShopWidget::GetGI() const
 	return GetGameInstance<USamsaraGameInstance>();
 }
 
-TSharedRef<SWidget> USamsaraShopWidget::RebuildWidget()
+void USamsaraShopWidget::BindLayout()
 {
-	if (!WidgetTree)
+	SetIsFocusable(true);
+	GoldText = Find<UTextBlock>(TEXT("GoldText"));
+	ItemList = Find<UScrollBox>(TEXT("ItemList"));
+	HintText = Find<UTextBlock>(TEXT("HintText"));
+	if (USamsaraButton* Close = Find<USamsaraButton>(TEXT("CloseButton")))
 	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
+		Close->OnClickedWithPayload.BindUObject(this, &USamsaraShopWidget::HandleClose);
 	}
-	if (!WidgetTree->RootWidget)
+	// 탭 버튼: Tab0, Tab1, ... (Payload = 종류 번호)
+	TabButtons.Reset();
+	for (int32 Index = 0; Index <= static_cast<int32>(ESamsaraShopCategory::Accessory); ++Index)
 	{
-		SetIsFocusable(true);
-		BuildLayout();
+		if (USamsaraButton* Tab = Find<USamsaraButton>(*FString::Printf(TEXT("Tab%d"), Index)))
+		{
+			Tab->OnClickedWithPayload.BindUObject(this, &USamsaraShopWidget::HandleTabClicked);
+			TabButtons.Add(Tab);
+		}
+	}
+	PurchasePopup = Find<USamsaraPurchaseWidget>(TEXT("PurchasePopup"));
+	if (PurchasePopup)
+	{
+		PurchasePopup->OnFinished.BindUObject(this, &USamsaraShopWidget::HandlePurchaseFinished);
+		PurchasePopup->Close();
+	}
+	if (GoldText && ItemList && HintText)
+	{
 		Refresh();
 	}
-	return Super::RebuildWidget();
 }
 
 void USamsaraShopWidget::BuildLayout()
 {
-	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+	UCanvasPanel* Root = Make<UCanvasPanel>(TEXT("Root"));
 	WidgetTree->RootWidget = Root;
 
 	// 로비 위에 어둡게 깔리는 배경
-	UBorder* Dim = WidgetTree->ConstructWidget<UBorder>();
+	UBorder* Dim = Make<UBorder>(TEXT("Dim"));
 	Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.6f));
 	if (UCanvasPanelSlot* DimSlot = Root->AddChildToCanvas(Dim))
 	{
@@ -84,7 +101,7 @@ void USamsaraShopWidget::BuildLayout()
 	}
 
 	// 제목
-	UTextBlock* Title = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Title", "상점"), 28, true);
+	UTextBlock* Title = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("Title", "상점"), 28, true), TEXT("Title"));
 	if (UCanvasPanelSlot* TitleSlot = Root->AddChildToCanvas(Title))
 	{
 		TitleSlot->SetAnchors(FAnchors(0.03f, 0.04f));
@@ -92,25 +109,24 @@ void USamsaraShopWidget::BuildLayout()
 	}
 
 	// 우측 상단: 보유 골드 + 닫기
-	UHorizontalBox* TopRight = WidgetTree->ConstructWidget<UHorizontalBox>();
+	UHorizontalBox* TopRight = Make<UHorizontalBox>(TEXT("TopRight"));
 	if (UCanvasPanelSlot* TopSlot = Root->AddChildToCanvas(TopRight))
 	{
 		TopSlot->SetAnchors(FAnchors(0.97f, 0.04f));
 		TopSlot->SetAlignment(FVector2D(1.f, 0.f));
 		TopSlot->SetAutoSize(true);
 	}
-	GoldText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 22, true, ShopGold);
-	if (UHorizontalBoxSlot* GoldSlot = TopRight->AddChildToHorizontalBox(GoldText))
+	UTextBlock* Gold = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("GoldPreview", "골드 0 (임시)"), 22, true, ShopGold), TEXT("GoldText"));
+	if (UHorizontalBoxSlot* GoldSlot = TopRight->AddChildToHorizontalBox(Gold))
 	{
 		GoldSlot->SetVerticalAlignment(VAlign_Center);
 		GoldSlot->SetPadding(FMargin(0.f, 0.f, 24.f, 0.f));
 	}
-	USamsaraButton* Close = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Close", "닫기"), 18, nullptr, USamsaraButton::StaticClass()));
-	Close->OnClickedWithPayload.BindUObject(this, &USamsaraShopWidget::HandleClose);
+	UButton* Close = Named(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Close", "닫기"), 18, nullptr, USamsaraButton::StaticClass()), TEXT("CloseButton"));
 	TopRight->AddChildToHorizontalBox(Close);
 
 	// 좌측: 종류 탭
-	UBorder* TabPanel = WidgetTree->ConstructWidget<UBorder>();
+	UBorder* TabPanel = Make<UBorder>(TEXT("TabPanel"));
 	TabPanel->SetBrushColor(ShopPanelColor);
 	TabPanel->SetPadding(FMargin(12.f));
 	if (UCanvasPanelSlot* TabSlot = Root->AddChildToCanvas(TabPanel))
@@ -118,23 +134,22 @@ void USamsaraShopWidget::BuildLayout()
 		TabSlot->SetAnchors(FAnchors(0.03f, 0.11f, 0.18f, 0.92f));
 		TabSlot->SetOffsets(FMargin(0.f));
 	}
-	UVerticalBox* Tabs = WidgetTree->ConstructWidget<UVerticalBox>();
+	UVerticalBox* Tabs = Make<UVerticalBox>(TEXT("Tabs"));
 	TabPanel->SetContent(Tabs);
 	for (int32 Index = 0; Index <= static_cast<int32>(ESamsaraShopCategory::Accessory); ++Index)
 	{
 		USamsaraButton* Tab = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, ShopCategoryName(static_cast<ESamsaraShopCategory>(Index)), 20, nullptr, USamsaraButton::StaticClass()));
+		Named(Tab, *FString::Printf(TEXT("Tab%d"), Index));
 		Tab->Payload = Index;
-		Tab->OnClickedWithPayload.BindUObject(this, &USamsaraShopWidget::HandleTabClicked);
 		if (UVerticalBoxSlot* EntrySlot = Tabs->AddChildToVerticalBox(Tab))
 		{
 			EntrySlot->SetHorizontalAlignment(HAlign_Fill);
 			EntrySlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 		}
-		TabButtons.Add(Tab);
 	}
 
 	// 가운데: 상품 목록
-	UBorder* ListPanel = WidgetTree->ConstructWidget<UBorder>();
+	UBorder* ListPanel = Make<UBorder>(TEXT("ListPanel"));
 	ListPanel->SetBrushColor(ShopPanelColor);
 	ListPanel->SetPadding(FMargin(12.f));
 	if (UCanvasPanelSlot* ListSlot = Root->AddChildToCanvas(ListPanel))
@@ -142,24 +157,21 @@ void USamsaraShopWidget::BuildLayout()
 		ListSlot->SetAnchors(FAnchors(0.20f, 0.11f, 0.97f, 0.86f));
 		ListSlot->SetOffsets(FMargin(0.f));
 	}
-	ItemList = WidgetTree->ConstructWidget<UScrollBox>();
-	ListPanel->SetContent(ItemList);
+	ListPanel->SetContent(Make<UScrollBox>(TEXT("ItemList")));
 
 	// 아래: 안내 / 구매 결과
-	HintText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 18, false, ShopMuted);
-	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(HintText))
+	UTextBlock* Hint = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "이미지를 누르면 구매창이 열립니다. 골드와 가격은 임시입니다."), 18, false, ShopMuted), TEXT("HintText"));
+	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(Hint))
 	{
 		HintSlot->SetAnchors(FAnchors(0.585f, 0.89f));
 		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		HintSlot->SetAutoSize(true);
 	}
-	ShowHint(LOCTEXT("Hint", "이미지를 누르면 구매창이 열립니다. 골드와 가격은 임시입니다."), false);
 
 	// 구매창은 가장 나중에 넣어 위에 겹친다 (평소에는 숨김)
-	PurchasePopup = WidgetTree->ConstructWidget<USamsaraPurchaseWidget>();
-	PurchasePopup->OnFinished.BindUObject(this, &USamsaraShopWidget::HandlePurchaseFinished);
-	PurchasePopup->Close();
-	if (UCanvasPanelSlot* PopupSlot = Root->AddChildToCanvas(PurchasePopup))
+	USamsaraPurchaseWidget* Popup = Make<USamsaraPurchaseWidget>(TEXT("PurchasePopup"), LoadWidgetClass<USamsaraPurchaseWidget>(SamsaraWidgetPaths::Purchase));
+	Popup->SetVisibility(ESlateVisibility::Collapsed);
+	if (UCanvasPanelSlot* PopupSlot = Root->AddChildToCanvas(Popup))
 	{
 		PopupSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 		PopupSlot->SetOffsets(FMargin(0.f));
@@ -211,6 +223,10 @@ void USamsaraShopWidget::Refresh()
 		return;
 	}
 
+	if (!GoldText || !ItemList)
+	{
+		return;
+	}
 	GoldText->SetText(FText::Format(LOCTEXT("Gold", "골드 {0} (임시)"), FText::AsNumber(GI->GetGold())));
 	for (USamsaraButton* Tab : TabButtons)
 	{

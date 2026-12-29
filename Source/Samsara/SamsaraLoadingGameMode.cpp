@@ -18,7 +18,7 @@ void ASamsaraLoadingGameMode::BeginPlay()
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (PC)
 	{
-		LoadingWidget = CreateWidget<USamsaraLoadingWidget>(PC, USamsaraLoadingWidget::StaticClass());
+		LoadingWidget = CreateWidget<USamsaraLoadingWidget>(PC, USamsaraUserWidget::LoadWidgetClass<USamsaraLoadingWidget>(SamsaraWidgetPaths::Loading));
 		LoadingWidget->OnStartGameClicked.AddDynamic(this, &ASamsaraLoadingGameMode::HandleStartGame);
 		LoadingWidget->AddToViewport();
 

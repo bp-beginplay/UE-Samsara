@@ -1,4 +1,4 @@
-﻿#include "SamsaraLoadingWidget.h"
+#include "SamsaraLoadingWidget.h"
 #include "SamsaraUIStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -11,27 +11,25 @@
 
 #define LOCTEXT_NAMESPACE "SamsaraLoading"
 
-TSharedRef<SWidget> USamsaraLoadingWidget::RebuildWidget()
+void USamsaraLoadingWidget::BindLayout()
 {
-	if (!WidgetTree)
+	SetIsFocusable(true); // UIOnly 입력 모드에서 포커스를 받을 수 있게
+	StatusText = Find<UTextBlock>(TEXT("StatusText"));
+	StartButton = Find<UButton>(TEXT("StartButton"));
+	if (StartButton)
 	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
+		StartButton->SetIsEnabled(bReady);
+		StartButton->OnClicked.AddUniqueDynamic(this, &USamsaraLoadingWidget::HandleStartClicked);
 	}
-	if (!WidgetTree->RootWidget)
-	{
-		SetIsFocusable(true); // UIOnly 입력 모드에서 포커스를 받을 수 있게
-		BuildLayout();
-	}
-	return Super::RebuildWidget();
 }
 
 void USamsaraLoadingWidget::BuildLayout()
 {
-	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+	UCanvasPanel* Root = Make<UCanvasPanel>(TEXT("Root"));
 	WidgetTree->RootWidget = Root;
 
 	// 전체 화면 배경
-	UBorder* Background = WidgetTree->ConstructWidget<UBorder>();
+	UBorder* Background = Make<UBorder>(TEXT("Background"));
 	Background->SetBrushColor(FLinearColor(0.02f, 0.02f, 0.03f, 1.f));
 	if (UCanvasPanelSlot* BgSlot = Root->AddChildToCanvas(Background))
 	{
@@ -40,7 +38,7 @@ void USamsaraLoadingWidget::BuildLayout()
 	}
 
 	// 가운데 타이틀
-	UTextBlock* Title = SamsaraUI::MakeText(WidgetTree, FText::FromString(TEXT("Samsara")), 72, true);
+	UTextBlock* Title = Named(SamsaraUI::MakeText(WidgetTree, FText::FromString(TEXT("Samsara")), 72, true), TEXT("Title"));
 	if (UCanvasPanelSlot* TitleSlot = Root->AddChildToCanvas(Title))
 	{
 		TitleSlot->SetAnchors(FAnchors(0.5f, 0.35f));
@@ -49,7 +47,7 @@ void USamsaraLoadingWidget::BuildLayout()
 	}
 
 	// 하단 가운데: 상태 문구 + 게임시작 버튼
-	UVerticalBox* Bottom = WidgetTree->ConstructWidget<UVerticalBox>();
+	UVerticalBox* Bottom = Make<UVerticalBox>(TEXT("Bottom"));
 	if (UCanvasPanelSlot* BottomSlot = Root->AddChildToCanvas(Bottom))
 	{
 		BottomSlot->SetAnchors(FAnchors(0.5f, 0.8f));
@@ -57,17 +55,15 @@ void USamsaraLoadingWidget::BuildLayout()
 		BottomSlot->SetAutoSize(true);
 	}
 
-	StatusText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Preparing", "준비 중..."), 18, false, FLinearColor(0.7f, 0.7f, 0.75f));
-	if (UVerticalBoxSlot* StatusSlot = Bottom->AddChildToVerticalBox(StatusText))
+	UTextBlock* Status = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("Preparing", "준비 중..."), 18, false, FLinearColor(0.7f, 0.7f, 0.75f)), TEXT("StatusText"));
+	if (UVerticalBoxSlot* StatusSlot = Bottom->AddChildToVerticalBox(Status))
 	{
 		StatusSlot->SetHorizontalAlignment(HAlign_Center);
 		StatusSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 16.f));
 	}
 
-	StartButton = SamsaraUI::MakeButton(WidgetTree, LOCTEXT("StartGame", "게임시작"), 24);
-	StartButton->SetIsEnabled(bReady);
-	StartButton->OnClicked.AddDynamic(this, &USamsaraLoadingWidget::HandleStartClicked);
-	if (UVerticalBoxSlot* ButtonSlot = Bottom->AddChildToVerticalBox(StartButton))
+	UButton* Start = Named(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("StartGame", "게임시작"), 24), TEXT("StartButton"));
+	if (UVerticalBoxSlot* ButtonSlot = Bottom->AddChildToVerticalBox(Start))
 	{
 		ButtonSlot->SetHorizontalAlignment(HAlign_Center);
 	}

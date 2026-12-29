@@ -1,11 +1,11 @@
-﻿// Samsara - 덱 편성 UI
+// Samsara - 덱 편성 UI
 // 기획서 배치: 좌측 덱 버튼·덱 추가 / 가운데 편성 캐릭터와 장착 무기 / 가운데 상단 시너지(금·은·동)
 //              우측 상단 캐릭터 리스트 / 우측 하단 장비 리스트
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "SamsaraUserWidget.h"
 #include "SamsaraDeckEditWidget.generated.h"
 
 class UPanelWidget;
@@ -21,7 +21,7 @@ class UTexture2D;
 DECLARE_MULTICAST_DELEGATE(FSamsaraDeckEditClosed);
 
 UCLASS()
-class SAMSARA_API USamsaraDeckEditWidget : public UUserWidget
+class SAMSARA_API USamsaraDeckEditWidget : public USamsaraUserWidget
 {
 	GENERATED_BODY()
 
@@ -29,11 +29,14 @@ public:
 	FSamsaraDeckEditClosed OnClosed;
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void BuildLayout() override;
+	virtual void BindLayout() override;
 
 private:
-	void BuildLayout();
-	UScrollBox* AddPanel(class UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors);
+	/** 제목이 달린 패널. 안의 스크롤 목록에 ListName 이름을 붙인다 */
+	void AddPanel(class UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors, const TCHAR* PanelName, const TCHAR* ListName);
+	/** 캐릭터 리스트와 장비 리스트를 덱 설정으로 채운다 */
+	void BuildLists();
 
 	/** 제목 + 정사각형 버튼 6열 묶음을 목록에 추가 */
 	void AddSquareGroup(UScrollBox* List, const FText& Title, const TArray<int32>& Payloads, const TArray<FText>& Labels,

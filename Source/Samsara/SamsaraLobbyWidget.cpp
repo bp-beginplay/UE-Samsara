@@ -1,4 +1,4 @@
-﻿#include "SamsaraLobbyWidget.h"
+#include "SamsaraLobbyWidget.h"
 #include "SamsaraUIStyle.h"
 #include "SamsaraGameInstance.h"
 #include "SamsaraDeckEditWidget.h"
@@ -16,27 +16,24 @@
 
 #define LOCTEXT_NAMESPACE "SamsaraLobby"
 
-TSharedRef<SWidget> USamsaraLobbyWidget::RebuildWidget()
+void USamsaraLobbyWidget::BindLayout()
 {
-	if (!WidgetTree)
-	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
-	}
-	if (!WidgetTree->RootWidget)
-	{
-		SetIsFocusable(true); // UIOnly 입력 모드에서 포커스를 받을 수 있게
-		BuildLayout();
-	}
-	return Super::RebuildWidget();
+	SetIsFocusable(true); // UIOnly 입력 모드에서 포커스를 받을 수 있게
+	NoticeText = Find<UTextBlock>(TEXT("NoticeText"));
+	// AddDynamic 은 함수 이름을 문자열로 기록하므로 멤버 함수를 직접 적어야 한다.
+	if (UButton* Button = Find<UButton>(TEXT("ShopButton"))) { Button->OnClicked.AddUniqueDynamic(this, &USamsaraLobbyWidget::HandleShopClicked); }
+	if (UButton* Button = Find<UButton>(TEXT("DeckButton"))) { Button->OnClicked.AddUniqueDynamic(this, &USamsaraLobbyWidget::HandleDeckClicked); }
+	if (UButton* Button = Find<UButton>(TEXT("PvPButton"))) { Button->OnClicked.AddUniqueDynamic(this, &USamsaraLobbyWidget::HandlePvPClicked); }
+	if (UButton* Button = Find<UButton>(TEXT("QuitButton"))) { Button->OnClicked.AddUniqueDynamic(this, &USamsaraLobbyWidget::HandleQuitClicked); }
 }
 
 void USamsaraLobbyWidget::BuildLayout()
 {
-	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+	UCanvasPanel* Root = Make<UCanvasPanel>(TEXT("Root"));
 	WidgetTree->RootWidget = Root;
 
 	// 우측 세로 버튼 묶음
-	UVerticalBox* Buttons = WidgetTree->ConstructWidget<UVerticalBox>();
+	UVerticalBox* Buttons = Make<UVerticalBox>(TEXT("Buttons"));
 	if (UCanvasPanelSlot* ButtonsSlot = Root->AddChildToCanvas(Buttons))
 	{
 		ButtonsSlot->SetAnchors(FAnchors(0.85f, 0.6f));
@@ -44,27 +41,24 @@ void USamsaraLobbyWidget::BuildLayout()
 		ButtonsSlot->SetAutoSize(true);
 	}
 
-	auto AddButton = [this, Buttons](const FText& Label) -> UButton*
+	auto AddButton = [this, Buttons](const FText& Label, const TCHAR* Name)
 	{
-		UButton* Button = SamsaraUI::MakeButton(WidgetTree, Label, 24);
+		UButton* Button = Named(SamsaraUI::MakeButton(WidgetTree, Label, 24), Name);
 		if (UVerticalBoxSlot* ButtonSlot = Buttons->AddChildToVerticalBox(Button))
 		{
 			ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
 			ButtonSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 20.f));
 		}
-		return Button;
 	};
-
-	// AddDynamic 은 함수 이름을 문자열로 기록하므로 멤버 함수를 직접 적어야 한다.
-	AddButton(LOCTEXT("Shop", "상점"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleShopClicked);
-	AddButton(LOCTEXT("Deck", "덱 편성"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleDeckClicked);
-	AddButton(LOCTEXT("PvP", "PvP"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandlePvPClicked);
-	AddButton(LOCTEXT("Quit", "게임종료"))->OnClicked.AddDynamic(this, &USamsaraLobbyWidget::HandleQuitClicked);
+	AddButton(LOCTEXT("Shop", "상점"), TEXT("ShopButton"));
+	AddButton(LOCTEXT("Deck", "덱 편성"), TEXT("DeckButton"));
+	AddButton(LOCTEXT("PvP", "PvP"), TEXT("PvPButton"));
+	AddButton(LOCTEXT("Quit", "게임종료"), TEXT("QuitButton"));
 
 	// 상단 가운데 안내 문구 (미구현 기능 안내용)
-	NoticeText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 22, true, FLinearColor(1.f, 0.85f, 0.4f));
-	NoticeText->SetVisibility(ESlateVisibility::Collapsed);
-	if (UCanvasPanelSlot* NoticeSlot = Root->AddChildToCanvas(NoticeText))
+	UTextBlock* Notice = Named(SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 22, true, FLinearColor(1.f, 0.85f, 0.4f)), TEXT("NoticeText"));
+	Notice->SetVisibility(ESlateVisibility::Collapsed);
+	if (UCanvasPanelSlot* NoticeSlot = Root->AddChildToCanvas(Notice))
 	{
 		NoticeSlot->SetAnchors(FAnchors(0.5f, 0.1f));
 		NoticeSlot->SetAlignment(FVector2D(0.5f, 0.5f));
@@ -103,7 +97,7 @@ void USamsaraLobbyWidget::HandleDeckClicked()
 		return;
 	}
 
-	DeckEditWidget = CreateWidget<USamsaraDeckEditWidget>(PC, USamsaraDeckEditWidget::StaticClass());
+	DeckEditWidget = CreateWidget<USamsaraDeckEditWidget>(PC, LoadWidgetClass<USamsaraDeckEditWidget>(SamsaraWidgetPaths::DeckEdit));
 	DeckEditWidget->OnClosed.AddUObject(this, &USamsaraLobbyWidget::HandleDeckEditClosed);
 	DeckEditWidget->AddToViewport(10);
 	SetVisibility(ESlateVisibility::Collapsed);
@@ -121,7 +115,7 @@ void USamsaraLobbyWidget::HandleShopClicked()
 		return;
 	}
 
-	ShopWidget = CreateWidget<USamsaraShopWidget>(PC, USamsaraShopWidget::StaticClass());
+	ShopWidget = CreateWidget<USamsaraShopWidget>(PC, LoadWidgetClass<USamsaraShopWidget>(SamsaraWidgetPaths::Shop));
 	ShopWidget->OnClosed.AddUObject(this, &USamsaraLobbyWidget::HandleShopClosed);
 	ShopWidget->AddToViewport(10);
 	SetVisibility(ESlateVisibility::Collapsed);

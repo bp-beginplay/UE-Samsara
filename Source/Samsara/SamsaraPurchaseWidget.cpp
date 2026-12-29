@@ -1,4 +1,4 @@
-﻿#include "SamsaraPurchaseWidget.h"
+#include "SamsaraPurchaseWidget.h"
 #include "SamsaraButton.h"
 #include "SamsaraGameInstance.h"
 #include "SamsaraUIStyle.h"
@@ -29,25 +29,65 @@ namespace
 	}
 }
 
-TSharedRef<SWidget> USamsaraPurchaseWidget::RebuildWidget()
+void USamsaraPurchaseWidget::BuildLayout()
 {
-	EnsureRoot();
-	return Super::RebuildWidget();
+	// 화면 전체를 어둡게 덮는 배경
+	UBorder* Backdrop = Make<UBorder>(TEXT("Backdrop"));
+	Backdrop->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.75f));
+	Backdrop->SetHorizontalAlignment(HAlign_Center);
+	Backdrop->SetVerticalAlignment(VAlign_Center);
+	WidgetTree->RootWidget = Backdrop;
+
+	UBorder* Box = Make<UBorder>(TEXT("Box"));
+	Box->SetBrushColor(FLinearColor(0.1f, 0.1f, 0.13f, 1.f));
+	Box->SetPadding(FMargin(24.f));
+	Backdrop->SetContent(Box);
+	UVerticalBox* Column = Make<UVerticalBox>(TEXT("Column"));
+	Box->SetContent(Column);
+	auto AddLine = [Column](UWidget* Widget, float Top)
+	{
+		if (UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(Widget))
+		{
+			LineSlot->SetPadding(FMargin(0.f, Top, 0.f, 0.f));
+			LineSlot->SetHorizontalAlignment(HAlign_Center);
+		}
+	};
+
+	// 위: 전체 일러스트 (크기는 그림 비율에 맞춰 열 때 정한다)
+	USizeBox* ArtSize = Make<USizeBox>(TEXT("ArtBox"));
+	ArtSize->SetWidthOverride(CharacterArtHeight * 16.f / 9.f);
+	ArtSize->SetHeightOverride(CharacterArtHeight);
+	ArtSize->SetContent(Make<UImage>(TEXT("Art")));
+	AddLine(ArtSize, 0.f);
+	AddLine(Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("NamePreview", "이름"), 26, true), TEXT("NameText")), 12.f);
+	// 보유 상태와 골드
+	AddLine(Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("StatusPreview", "미보유  ·  보유 골드 0 (임시)"), 18, true, FLinearColor(1.f, 0.82f, 0.35f)), TEXT("StatusText")), 4.f);
+	// 가운데: 캐릭터 정보 (무기는 비어 있음)
+	AddLine(Make<UVerticalBox>(TEXT("CharacterInfo")), 10.f);
+
+	// 아래: 기간별 구매 버튼 (BuyButtons 안에 열 때 만든다) + 취소
+	UHorizontalBox* Periods = Make<UHorizontalBox>(TEXT("Periods"));
+	Periods->AddChildToHorizontalBox(Make<UHorizontalBox>(TEXT("BuyButtons")));
+	UButton* Cancel = Named(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Cancel", "취소"), 18, nullptr, USamsaraButton::StaticClass()), TEXT("CancelButton"));
+	Cancel->SetBackgroundColor(FLinearColor(0.6f, 0.6f, 0.65f));
+	if (UHorizontalBoxSlot* CancelSlot = Periods->AddChildToHorizontalBox(Cancel))
+	{
+		CancelSlot->SetPadding(FMargin(24.f, 0.f, 4.f, 0.f));
+	}
+	AddLine(Periods, 14.f);
 }
 
-void USamsaraPurchaseWidget::EnsureRoot()
+void USamsaraPurchaseWidget::BindLayout()
 {
-	if (!WidgetTree)
+	ArtBox = Find<USizeBox>(TEXT("ArtBox"));
+	Art = Find<UImage>(TEXT("Art"));
+	NameText = Find<UTextBlock>(TEXT("NameText"));
+	StatusText = Find<UTextBlock>(TEXT("StatusText"));
+	CharacterInfo = Find<UVerticalBox>(TEXT("CharacterInfo"));
+	BuyButtons = Find<UHorizontalBox>(TEXT("BuyButtons"));
+	if (USamsaraButton* Cancel = Find<USamsaraButton>(TEXT("CancelButton")))
 	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
-	}
-	if (!WidgetTree->RootWidget)
-	{
-		Backdrop = WidgetTree->ConstructWidget<UBorder>();
-		Backdrop->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.75f));
-		Backdrop->SetHorizontalAlignment(HAlign_Center);
-		Backdrop->SetVerticalAlignment(VAlign_Center);
-		WidgetTree->RootWidget = Backdrop;
+		Cancel->OnClickedWithPayload.BindUObject(this, &USamsaraPurchaseWidget::HandleCancel);
 	}
 }
 
@@ -157,12 +197,16 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 	{
 		return;
 	}
-	EnsureRoot();
+	TakeWidget(); // 처음 열 때 틀을 찾아 둔다
+	if (!ArtBox || !Art || !NameText || !StatusText || !CharacterInfo || !BuyButtons)
+	{
+		return;
+	}
 	Category = InCategory;
 	ItemId = InId;
 
 	FText Name = FText::FromName(ItemId);
-	UTexture2D* Art = nullptr;
+	UTexture2D* Picture = nullptr;
 	float ArtHeight = WeaponArtHeight;
 	const FSamsaraCharacterDef* Character = nullptr;
 	if (Category == ESamsaraShopCategory::Character)
@@ -171,10 +215,10 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 		{
 			Character = Def;
 			Name = Def->DisplayName;
-			Art = Def->Illustration.LoadSynchronous();
-			if (!Art)
+			Picture = Def->Illustration.LoadSynchronous();
+			if (!Picture)
 			{
-				Art = Def->Icon.LoadSynchronous(); // 일러스트가 아직 없으면 얼굴 이미지
+				Picture = Def->Icon.LoadSynchronous(); // 일러스트가 아직 없으면 얼굴 이미지
 			}
 			ArtHeight = CharacterArtHeight;
 		}
@@ -182,35 +226,18 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 	else if (const FSamsaraWeaponDef* Def = Config->FindWeapon(ItemId))
 	{
 		Name = Def->DisplayName;
-		Art = Def->Icon.LoadSynchronous();
+		Picture = Def->Icon.LoadSynchronous();
 	}
-
-	UBorder* Box = WidgetTree->ConstructWidget<UBorder>();
-	Box->SetBrushColor(FLinearColor(0.1f, 0.1f, 0.13f, 1.f));
-	Box->SetPadding(FMargin(24.f));
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	Box->SetContent(Column);
-	auto AddLine = [Column](UWidget* Widget, float Top)
-	{
-		if (UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(Widget))
-		{
-			LineSlot->SetPadding(FMargin(0.f, Top, 0.f, 0.f));
-			LineSlot->SetHorizontalAlignment(HAlign_Center);
-		}
-	};
 
 	// 위: 전체 일러스트
-	if (Art)
+	ArtBox->SetVisibility(Picture ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (Picture)
 	{
-		UImage* Picture = WidgetTree->ConstructWidget<UImage>();
-		Picture->SetBrushFromTexture(Art);
-		USizeBox* ArtBox = WidgetTree->ConstructWidget<USizeBox>();
-		ArtBox->SetWidthOverride(ArtHeight * Art->GetSizeX() / FMath::Max(1, Art->GetSizeY())); // 원본 비율 그대로 (잘리지 않게)
+		Art->SetBrushFromTexture(Picture);
+		ArtBox->SetWidthOverride(ArtHeight * Picture->GetSizeX() / FMath::Max(1, Picture->GetSizeY())); // 원본 비율 그대로 (잘리지 않게)
 		ArtBox->SetHeightOverride(ArtHeight);
-		ArtBox->SetContent(Picture);
-		AddLine(ArtBox, 0.f);
 	}
-	AddLine(SamsaraUI::MakeText(WidgetTree, Name, 26, true), 12.f);
+	NameText->SetText(Name);
 
 	// 보유 상태와 골드
 	FDateTime Until;
@@ -226,17 +253,18 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 		const FTimespan Left = Until - FDateTime::UtcNow();
 		Status = FText::Format(LOCTEXT("Left", "보유: {0}일 {1}시간 남음"), Left.GetDays(), Left.GetHours());
 	}
-	AddLine(SamsaraUI::MakeText(WidgetTree, FText::Format(LOCTEXT("StatusGold", "{0}  ·  보유 골드 {1} (임시)"), Status, FText::AsNumber(GI->GetGold())),
-		18, true, FLinearColor(1.f, 0.82f, 0.35f)), 4.f);
+	StatusText->SetText(FText::Format(LOCTEXT("StatusGold", "{0}  ·  보유 골드 {1} (임시)"), Status, FText::AsNumber(GI->GetGold())));
 
 	// 가운데: 캐릭터 정보
+	CharacterInfo->ClearChildren();
+	CharacterInfo->SetVisibility(Character ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	if (Character)
 	{
-		AddLine(MakeCharacterInfo(*Character, *Config), 10.f);
+		CharacterInfo->AddChildToVerticalBox(MakeCharacterInfo(*Character, *Config));
 	}
 
 	// 아래: 기간별 구매 버튼 (팔지 않는 기간은 없음)
-	UHorizontalBox* Periods = WidgetTree->ConstructWidget<UHorizontalBox>();
+	BuyButtons->ClearChildren();
 	for (int32 PeriodIndex = 0; PeriodIndex <= static_cast<int32>(ESamsaraRentalPeriod::Permanent); ++PeriodIndex)
 	{
 		const int32 Price = Config->GetPrice(Category, static_cast<ESamsaraRentalPeriod>(PeriodIndex));
@@ -252,21 +280,11 @@ void USamsaraPurchaseWidget::Open(ESamsaraShopCategory InCategory, FName InId)
 		const bool bCanBuy = !bPermanent && GI->GetGold() >= Price;
 		Buy->SetIsEnabled(bCanBuy);
 		Buy->SetRenderOpacity(bCanBuy ? 1.f : 0.8f); // 비활성 버튼도 가격은 읽히게
-		if (UHorizontalBoxSlot* BuySlot = Periods->AddChildToHorizontalBox(Buy))
+		if (UHorizontalBoxSlot* BuySlot = BuyButtons->AddChildToHorizontalBox(Buy))
 		{
 			BuySlot->SetPadding(FMargin(4.f, 0.f));
 		}
 	}
-	USamsaraButton* Cancel = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Cancel", "취소"), 18, nullptr, USamsaraButton::StaticClass()));
-	Cancel->SetBackgroundColor(FLinearColor(0.6f, 0.6f, 0.65f));
-	Cancel->OnClickedWithPayload.BindUObject(this, &USamsaraPurchaseWidget::HandleCancel);
-	if (UHorizontalBoxSlot* CancelSlot = Periods->AddChildToHorizontalBox(Cancel))
-	{
-		CancelSlot->SetPadding(FMargin(24.f, 0.f, 4.f, 0.f));
-	}
-	AddLine(Periods, 14.f);
-
-	Backdrop->SetContent(Box);
 	SetVisibility(ESlateVisibility::Visible);
 }
 

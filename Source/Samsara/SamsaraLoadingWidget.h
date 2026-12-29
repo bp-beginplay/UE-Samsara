@@ -4,7 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "SamsaraUserWidget.h"
 #include "SamsaraLoadingWidget.generated.h"
 
 class UButton;
@@ -13,7 +13,7 @@ class UTextBlock;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSamsaraStartGameClicked);
 
 UCLASS()
-class SAMSARA_API USamsaraLoadingWidget : public UUserWidget
+class SAMSARA_API USamsaraLoadingWidget : public USamsaraUserWidget
 {
 	GENERATED_BODY()
 
@@ -30,10 +30,10 @@ public:
 	FSamsaraStartGameClicked OnStartGameClicked;
 
 protected:
-	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void BuildLayout() override;
+	virtual void BindLayout() override;
 
 private:
-	void BuildLayout();
 
 	UFUNCTION()
 	void HandleStartClicked();

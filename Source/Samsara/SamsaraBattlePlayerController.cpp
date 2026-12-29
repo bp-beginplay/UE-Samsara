@@ -71,7 +71,7 @@ void ASamsaraBattlePlayerController::SetupLocal()
 	TopDownCamera->GetCameraComponent()->SetFieldOfView(TopDownFOV);
 	SetViewTarget(TopDownCamera);
 
-	BattleWidget = CreateWidget<USamsaraBattleWidget>(this, USamsaraBattleWidget::StaticClass());
+	BattleWidget = CreateWidget<USamsaraBattleWidget>(this, USamsaraUserWidget::LoadWidgetClass<USamsaraBattleWidget>(SamsaraWidgetPaths::Battle));
 	BattleWidget->AddToViewport();
 
 	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();

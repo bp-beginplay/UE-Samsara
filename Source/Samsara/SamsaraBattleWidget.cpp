@@ -40,6 +40,9 @@ namespace
 		return Team == 0 ? LOCTEXT("Team1", "플레이어 1") : LOCTEXT("Team2", "플레이어 2");
 	}
 
+	/** 행동 버튼 위젯 이름: <이름>Button, <이름>Frame (ESamsaraActionButton 순서) */
+	const TCHAR* const ActionNames[] = { TEXT("SkillE"), TEXT("SkillR"), TEXT("Ultimate"), TEXT("Basic"), TEXT("Move"), TEXT("Execute"), TEXT("Cancel") };
+
 	void AddShadow(UTextBlock* Text)
 	{
 		Text->SetShadowOffset(FVector2D(1.f, 1.f));
@@ -47,22 +50,67 @@ namespace
 	}
 }
 
-TSharedRef<SWidget> USamsaraBattleWidget::RebuildWidget()
+void USamsaraBattleWidget::BindLayout()
 {
-	if (!WidgetTree)
+	// 클릭은 맵으로 가야 하므로 버튼 말고는 마우스를 받지 않는다
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+	Root = Find<UCanvasPanel>(TEXT("Root"));
+	TurnText = Find<UTextBlock>(TEXT("TurnText"));
+	NoticeText = Find<UTextBlock>(TEXT("NoticeText"));
+	GuideText = Find<UTextBlock>(TEXT("GuideText"));
+	ResultText = Find<UTextBlock>(TEXT("ResultText"));
+	LobbyButton = Find<UButton>(TEXT("LobbyButton"));
+	UnitButtonPanel = Find<UBorder>(TEXT("UnitButtonPanel"));
+	UnitButtonGrid = Find<UUniformGridPanel>(TEXT("UnitButtonGrid"));
+	ActionButtonPanel = Find<UBorder>(TEXT("ActionButtonPanel"));
+	UnitInfoPanel = Find<UBorder>(TEXT("UnitInfoPanel"));
+	UnitInfoFace = Find<UImage>(TEXT("UnitInfoFace"));
+	UnitInfoName = Find<UTextBlock>(TEXT("UnitInfoName"));
+	UnitInfoHealthBar = Find<UProgressBar>(TEXT("UnitInfoHealthBar"));
+	UnitInfoHealthText = Find<UTextBlock>(TEXT("UnitInfoHealthText"));
+	UnitInfoStats = Find<UTextBlock>(TEXT("UnitInfoStats"));
+	UnitInfoWeapon = Find<UImage>(TEXT("UnitInfoWeapon"));
+	UnitInfoNoWeapon = Find<UTextBlock>(TEXT("UnitInfoNoWeapon"));
+	Cover = Find<UBorder>(TEXT("Cover"));
+	CoverTitle = Find<UTextBlock>(TEXT("CoverTitle"));
+	CoverText = Find<UTextBlock>(TEXT("CoverText"));
+	Coin = Find<UBorder>(TEXT("Coin"));
+	CoinText = Find<UTextBlock>(TEXT("CoinText"));
+
+	if (LobbyButton)
 	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
+		LobbyButton->OnClicked.AddUniqueDynamic(this, &USamsaraBattleWidget::HandleLobbyClicked);
 	}
-	if (!WidgetTree->RootWidget)
+	// 행동 버튼: 지운 버튼은 없는 것으로 친다
+	ActionButtons.Reset();
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(ActionNames); ++Index)
 	{
-		BuildLayout();
+		USamsaraButton* Button = Find<USamsaraButton>(*FString::Printf(TEXT("%sButton"), ActionNames[Index]));
+		UBorder* Frame = Find<UBorder>(*FString::Printf(TEXT("%sFrame"), ActionNames[Index]));
+		if (Button && Frame)
+		{
+			FSamsaraActionButton& Entry = ActionButtons.AddDefaulted_GetRef();
+			Entry.Action = static_cast<ESamsaraActionButton>(Index);
+			Entry.Button = Button;
+			Entry.Frame = Frame;
+			Button->Payload = Index;
+			Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleActionButtonClicked);
+		}
 	}
-	return Super::RebuildWidget();
+
+	if (Cover)
+	{
+		Cover->SetVisibility(ESlateVisibility::Visible); // 첫 프레임부터 상대 위치가 보이지 않게
+	}
+	bLayoutReady = Root && TurnText && NoticeText && GuideText && ResultText && LobbyButton && UnitButtonPanel && UnitButtonGrid
+		&& ActionButtonPanel && UnitInfoPanel && UnitInfoFace && UnitInfoName && UnitInfoHealthBar && UnitInfoHealthText
+		&& UnitInfoStats && UnitInfoWeapon && UnitInfoNoWeapon && Cover && CoverTitle && CoverText && Coin && CoinText;
 }
 
-UTextBlock* USamsaraBattleWidget::AddText(const FVector2D& Anchor, int32 Size, const FLinearColor& Color)
+UTextBlock* USamsaraBattleWidget::AddText(const FVector2D& Anchor, int32 Size, const FLinearColor& Color, const TCHAR* Name)
 {
-	UTextBlock* Text = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), Size, true, Color);
+	UTextBlock* Text = Named(SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), Size, true, Color), Name);
 	AddShadow(Text);
 	Text->SetVisibility(ESlateVisibility::HitTestInvisible);
 	if (UCanvasPanelSlot* TextSlot = Root->AddChildToCanvas(Text))
@@ -76,19 +124,17 @@ UTextBlock* USamsaraBattleWidget::AddText(const FVector2D& Anchor, int32 Size, c
 
 void USamsaraBattleWidget::BuildLayout()
 {
-	// 클릭은 맵으로 가야 하므로 버튼 말고는 마우스를 받지 않는다
-	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+	Root = Make<UCanvasPanel>(TEXT("Root"));
 	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	WidgetTree->RootWidget = Root;
 
-	TurnText = AddText(FVector2D(0.5f, 0.03f), 28, FLinearColor::White);
-	NoticeText = AddText(FVector2D(0.5f, 0.12f), 22, FLinearColor(1.f, 0.85f, 0.4f));
-	GuideText = AddText(FVector2D(0.5f, 0.97f), 16, FLinearColor(0.85f, 0.85f, 0.85f));
-	ResultText = AddText(FVector2D(0.5f, 0.42f), 56, FLinearColor(1.f, 0.85f, 0.4f));
+	// 미리보기 글자는 디자이너에서 보이라고 넣어 둔 것이다. 게임에서는 매 프레임 덮어쓴다
+	AddText(FVector2D(0.5f, 0.03f), 28, FLinearColor::White, TEXT("TurnText"))->SetText(LOCTEXT("TurnPreview", "내 턴   30초"));
+	AddText(FVector2D(0.5f, 0.12f), 22, FLinearColor(1.f, 0.85f, 0.4f), TEXT("NoticeText"));
+	AddText(FVector2D(0.5f, 0.97f), 16, FLinearColor(0.85f, 0.85f, 0.85f), TEXT("GuideText"))->SetText(LOCTEXT("GuidePreview", "스페이스바: 실행   우클릭: 취소"));
+	AddText(FVector2D(0.5f, 0.42f), 56, FLinearColor(1.f, 0.85f, 0.4f), TEXT("ResultText"));
 
-	LobbyButton = SamsaraUI::MakeButton(WidgetTree, LOCTEXT("ToLobby", "로비로"), 24);
-	LobbyButton->OnClicked.AddDynamic(this, &USamsaraBattleWidget::HandleLobbyClicked);
+	LobbyButton = Named(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("ToLobby", "로비로"), 24), TEXT("LobbyButton"));
 	LobbyButton->SetVisibility(ESlateVisibility::Collapsed);
 	if (UCanvasPanelSlot* ButtonSlot = Root->AddChildToCanvas(LobbyButton))
 	{
@@ -97,10 +143,10 @@ void USamsaraBattleWidget::BuildLayout()
 		ButtonSlot->SetAutoSize(true);
 	}
 	// 좌측 하단: 유닛 선택 버튼 (한 줄에 3개)
-	UnitButtonGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
+	UnitButtonGrid = Make<UUniformGridPanel>(TEXT("UnitButtonGrid"));
 	UnitButtonGrid->SetSlotPadding(FMargin(4.f));
 	// 밝은 바닥 위에서도 이름이 읽히도록 어두운 바탕을 깐다
-	UnitButtonPanel = WidgetTree->ConstructWidget<UBorder>();
+	UnitButtonPanel = Make<UBorder>(TEXT("UnitButtonPanel"));
 	UnitButtonPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
 	UnitButtonPanel->SetPadding(FMargin(6.f));
 	UnitButtonPanel->SetContent(UnitButtonGrid);
@@ -121,7 +167,7 @@ void USamsaraBattleWidget::BuildUnitInfo()
 	// [얼굴] [번호 이름 / 체력 막대 / 스탯]
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 
-	UnitInfoFace = WidgetTree->ConstructWidget<UImage>();
+	UnitInfoFace = Make<UImage>(TEXT("UnitInfoFace"));
 	USizeBox* FaceBox = WidgetTree->ConstructWidget<USizeBox>();
 	FaceBox->SetWidthOverride(72.f);
 	FaceBox->SetHeightOverride(72.f);
@@ -137,20 +183,21 @@ void USamsaraBattleWidget::BuildUnitInfo()
 	}
 
 	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	UnitInfoName = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 18, true);
+	UnitInfoName = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoNamePreview", "1  이름"), 18, true), TEXT("UnitInfoName"));
 	UnitInfoName->SetJustification(ETextJustify::Left);
 	Column->AddChildToVerticalBox(UnitInfoName);
 
 	// 체력 막대 위에 "현재/최대"를 겹친다
 	UOverlay* HealthStack = WidgetTree->ConstructWidget<UOverlay>();
-	UnitInfoHealthBar = WidgetTree->ConstructWidget<UProgressBar>();
+	UnitInfoHealthBar = Make<UProgressBar>(TEXT("UnitInfoHealthBar"));
+	UnitInfoHealthBar->SetPercent(1.f);
 	UnitInfoHealthBar->SetFillColorAndOpacity(FLinearColor(0.25f, 0.8f, 0.3f));
 	if (UOverlaySlot* BarSlot = HealthStack->AddChildToOverlay(UnitInfoHealthBar))
 	{
 		BarSlot->SetHorizontalAlignment(HAlign_Fill);
 		BarSlot->SetVerticalAlignment(VAlign_Fill);
 	}
-	UnitInfoHealthText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 12, true);
+	UnitInfoHealthText = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoHealthPreview", "체력 100 / 100"), 12, true), TEXT("UnitInfoHealthText"));
 	AddShadow(UnitInfoHealthText);
 	if (UOverlaySlot* HealthTextSlot = HealthStack->AddChildToOverlay(UnitInfoHealthText))
 	{
@@ -166,7 +213,7 @@ void USamsaraBattleWidget::BuildUnitInfo()
 		HealthSlot->SetPadding(FMargin(0.f, 4.f));
 	}
 
-	UnitInfoStats = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 14, false, FLinearColor(0.9f, 0.9f, 0.9f));
+	UnitInfoStats = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoStatsPreview", "공격력 0     방어력 0     속도 0"), 14, false, FLinearColor(0.9f, 0.9f, 0.9f)), TEXT("UnitInfoStats"));
 	UnitInfoStats->SetJustification(ETextJustify::Left);
 	Column->AddChildToVerticalBox(UnitInfoStats);
 	if (UHorizontalBoxSlot* ColumnSlot = Row->AddChildToHorizontalBox(Column))
@@ -186,13 +233,13 @@ void USamsaraBattleWidget::BuildUnitInfo()
 		BackSlot->SetHorizontalAlignment(HAlign_Fill);
 		BackSlot->SetVerticalAlignment(VAlign_Fill);
 	}
-	UnitInfoWeapon = WidgetTree->ConstructWidget<UImage>();
+	UnitInfoWeapon = Make<UImage>(TEXT("UnitInfoWeapon"));
 	if (UOverlaySlot* ImageSlot = WeaponStack->AddChildToOverlay(UnitInfoWeapon))
 	{
 		ImageSlot->SetHorizontalAlignment(HAlign_Fill);
 		ImageSlot->SetVerticalAlignment(VAlign_Fill);
 	}
-	UnitInfoNoWeapon = SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoNoWeapon", "없음"), 12, false, FLinearColor(0.6f, 0.6f, 0.6f));
+	UnitInfoNoWeapon = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("UnitInfoNoWeapon", "없음"), 12, false, FLinearColor(0.6f, 0.6f, 0.6f)), TEXT("UnitInfoNoWeapon"));
 	if (UOverlaySlot* NoneSlot = WeaponStack->AddChildToOverlay(UnitInfoNoWeapon))
 	{
 		NoneSlot->SetHorizontalAlignment(HAlign_Center);
@@ -213,11 +260,10 @@ void USamsaraBattleWidget::BuildUnitInfo()
 		WeaponSlot->SetPadding(FMargin(12.f, 0.f, 0.f, 0.f));
 	}
 
-	UnitInfoPanel = WidgetTree->ConstructWidget<UBorder>();
+	UnitInfoPanel = Make<UBorder>(TEXT("UnitInfoPanel"));
 	UnitInfoPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
 	UnitInfoPanel->SetPadding(FMargin(8.f));
 	UnitInfoPanel->SetContent(Row);
-	UnitInfoPanel->SetVisibility(ESlateVisibility::Collapsed);
 	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(UnitInfoPanel))
 	{
 		PanelSlot->SetAnchors(FAnchors(0.5f, 1.f));
@@ -327,9 +373,10 @@ void USamsaraBattleWidget::BuildActionButtons()
 			Entry.Action = Item.Action;
 
 			// 버튼 안에 위는 행동 이름, 아래는 키
+			const TCHAR* ActionName = ActionNames[static_cast<int32>(Item.Action)];
 			Entry.Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Item.Name, 14, nullptr, USamsaraButton::StaticClass()));
+			Named(Entry.Button.Get(), *FString::Printf(TEXT("%sButton"), ActionName));
 			Entry.Button->Payload = static_cast<int32>(Item.Action);
-			Entry.Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleActionButtonClicked);
 			UVerticalBox* Texts = WidgetTree->ConstructWidget<UVerticalBox>();
 			UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Item.Name, 13, true, FLinearColor(0.05f, 0.05f, 0.07f));
 			UTextBlock* KeyText = SamsaraUI::MakeText(WidgetTree, Item.Key, 12, true, FLinearColor(0.35f, 0.22f, 0.02f));
@@ -352,7 +399,7 @@ void USamsaraBattleWidget::BuildActionButtons()
 			Box->SetWidthOverride(Item.Width);
 			Box->SetHeightOverride(Item.Height);
 			Box->SetContent(Entry.Button);
-			Entry.Frame = WidgetTree->ConstructWidget<UBorder>();
+			Entry.Frame = Make<UBorder>(*FString::Printf(TEXT("%sFrame"), ActionName));
 			Entry.Frame->SetPadding(FMargin(3.f));
 			Entry.Frame->SetContent(Box);
 			if (UHorizontalBoxSlot* ItemSlot = Line->AddChildToHorizontalBox(Entry.Frame))
@@ -366,7 +413,7 @@ void USamsaraBattleWidget::BuildActionButtons()
 		}
 	}
 
-	ActionButtonPanel = WidgetTree->ConstructWidget<UBorder>();
+	ActionButtonPanel = Make<UBorder>(TEXT("ActionButtonPanel"));
 	ActionButtonPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
 	ActionButtonPanel->SetPadding(FMargin(6.f));
 	ActionButtonPanel->SetContent(Column);
@@ -562,11 +609,12 @@ void USamsaraBattleWidget::HandleUnitButtonClicked(int32 Number)
 void USamsaraBattleWidget::BuildCover()
 {
 	// 로딩 속도가 달라도 상대 위치가 드러나지 않도록 불투명하게 덮는다
-	Cover = WidgetTree->ConstructWidget<UBorder>();
+	Cover = Make<UBorder>(TEXT("Cover"));
 	Cover->SetBrushColor(FLinearColor(0.02f, 0.02f, 0.03f, 1.f));
 	Cover->SetPadding(FMargin(0.f));
 	Cover->SetHorizontalAlignment(HAlign_Fill);
 	Cover->SetVerticalAlignment(VAlign_Fill);
+	Cover->SetVisibility(ESlateVisibility::Collapsed); // 디자이너에서 다른 위젯을 가리지 않게. 게임에서는 BindLayout에서 켠다
 	if (UCanvasPanelSlot* CoverSlot = Root->AddChildToCanvas(Cover))
 	{
 		CoverSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
@@ -584,16 +632,16 @@ void USamsaraBattleWidget::BuildCover()
 		WidgetSlot->SetAutoSize(true);
 		return WidgetSlot;
 	};
-	CoverTitle = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 56, true);
+	CoverTitle = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("CoverTitlePreview", "로딩 중"), 56, true), TEXT("CoverTitle"));
 	Place(CoverTitle, 0.2f);
-	CoverText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 26, true);
+	CoverText = Named(SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 26, true), TEXT("CoverText"));
 	Place(CoverText, 0.8f);
 
-	Coin = WidgetTree->ConstructWidget<UBorder>();
+	Coin = Make<UBorder>(TEXT("Coin"));
 	Coin->SetHorizontalAlignment(HAlign_Center);
 	Coin->SetVerticalAlignment(VAlign_Center);
 	Coin->SetVisibility(ESlateVisibility::Collapsed);
-	CoinText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 44, true, FLinearColor(0.08f, 0.06f, 0.03f));
+	CoinText = Named(SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 44, true, FLinearColor(0.08f, 0.06f, 0.03f)), TEXT("CoinText"));
 	Coin->SetContent(CoinText);
 	if (UCanvasPanelSlot* CoinSlot = Place(Coin, 0.52f))
 	{
@@ -705,6 +753,10 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
+	if (!bLayoutReady)
+	{
+		return;
+	}
 	const ASamsaraBattleGameState* Battle = GetWorld() ? GetWorld()->GetGameState<ASamsaraBattleGameState>() : nullptr;
 	const ASamsaraBattlePlayerController* Player = GetOwningPlayer<ASamsaraBattlePlayerController>();
 	UpdateCover(Battle, Player);

@@ -1,4 +1,4 @@
-﻿#include "SamsaraDeckEditWidget.h"
+#include "SamsaraDeckEditWidget.h"
 #include "SamsaraButton.h"
 #include "SamsaraGameInstance.h"
 #include "SamsaraPurchaseWidget.h"
@@ -67,149 +67,35 @@ USamsaraDeckConfig* USamsaraDeckEditWidget::GetConfig() const
 	return GI ? GI->GetDeckConfig() : nullptr;
 }
 
-TSharedRef<SWidget> USamsaraDeckEditWidget::RebuildWidget()
+void USamsaraDeckEditWidget::BindLayout()
 {
-	if (!WidgetTree)
+	SetIsFocusable(true);
+	DeckList = Find<UScrollBox>(TEXT("DeckList"));
+	CharacterInfo = Find<UScrollBox>(TEXT("CharacterInfo"));
+	SynergyBox = Find<UWrapBox>(TEXT("SynergyBox"));
+	SlotGrid = Find<UUniformGridPanel>(TEXT("SlotGrid"));
+	CharacterList = Find<UScrollBox>(TEXT("CharacterList"));
+	WeaponList = Find<UScrollBox>(TEXT("WeaponList"));
+	HintText = Find<UTextBlock>(TEXT("HintText"));
+	if (USamsaraButton* Close = Find<USamsaraButton>(TEXT("CloseButton")))
 	{
-		WidgetTree = NewObject<UWidgetTree>(this, TEXT("WidgetTree"), RF_Transient);
+		Close->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleClose);
 	}
-	if (!WidgetTree->RootWidget)
+	PurchasePopup = Find<USamsaraPurchaseWidget>(TEXT("PurchasePopup"));
+	if (PurchasePopup)
 	{
-		SetIsFocusable(true);
-		BuildLayout();
+		PurchasePopup->OnFinished.BindUObject(this, &USamsaraDeckEditWidget::HandlePurchaseFinished);
+		PurchasePopup->Close();
+	}
+	if (DeckList && CharacterInfo && SynergyBox && SlotGrid && CharacterList && WeaponList)
+	{
+		BuildLists();
 		Refresh();
 	}
-	return Super::RebuildWidget();
 }
 
-UScrollBox* USamsaraDeckEditWidget::AddPanel(UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors)
+void USamsaraDeckEditWidget::BuildLists()
 {
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>();
-	Panel->SetBrushColor(PanelColor);
-	Panel->SetPadding(FMargin(12.f));
-	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel))
-	{
-		PanelSlot->SetAnchors(Anchors);
-		PanelSlot->SetOffsets(FMargin(0.f));
-	}
-
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	Panel->SetContent(Column);
-
-	UTextBlock* Header = SamsaraUI::MakeText(WidgetTree, Title, 16, true, MutedText);
-	Header->SetJustification(ETextJustify::Left);
-	if (UVerticalBoxSlot* HeaderSlot = Column->AddChildToVerticalBox(Header))
-	{
-		HeaderSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
-	}
-
-	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
-	if (UVerticalBoxSlot* ScrollSlot = Column->AddChildToVerticalBox(Scroll))
-	{
-		ScrollSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	}
-	return Scroll;
-}
-
-void USamsaraDeckEditWidget::BuildLayout()
-{
-	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
-	WidgetTree->RootWidget = Root;
-
-	// 로비 위에 어둡게 깔리는 배경
-	UBorder* Dim = WidgetTree->ConstructWidget<UBorder>();
-	Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.6f));
-	if (UCanvasPanelSlot* DimSlot = Root->AddChildToCanvas(Dim))
-	{
-		DimSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
-		DimSlot->SetOffsets(FMargin(0.f));
-	}
-
-	// 제목 + 닫기
-	UTextBlock* Title = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Title", "덱 편성"), 28, true);
-	if (UCanvasPanelSlot* TitleSlot = Root->AddChildToCanvas(Title))
-	{
-		TitleSlot->SetAnchors(FAnchors(0.03f, 0.04f));
-		TitleSlot->SetAutoSize(true);
-	}
-
-	USamsaraButton* Close = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Close", "닫기"), 18, nullptr, USamsaraButton::StaticClass()));
-	Close->OnClickedWithPayload.BindUObject(this, &USamsaraDeckEditWidget::HandleClose);
-	if (UCanvasPanelSlot* CloseSlot = Root->AddChildToCanvas(Close))
-	{
-		CloseSlot->SetAnchors(FAnchors(0.97f, 0.04f));
-		CloseSlot->SetAlignment(FVector2D(1.f, 0.f));
-		CloseSlot->SetAutoSize(true);
-	}
-
-	// 상단: 덱 버튼, 덱 추가 (가로로 나열)
-	UBorder* DeckPanel = WidgetTree->ConstructWidget<UBorder>();
-	DeckPanel->SetBrushColor(PanelColor);
-	DeckPanel->SetPadding(FMargin(10.f, 6.f));
-	DeckPanel->SetVerticalAlignment(VAlign_Center);
-	if (UCanvasPanelSlot* DeckPanelSlot = Root->AddChildToCanvas(DeckPanel))
-	{
-		DeckPanelSlot->SetAnchors(FAnchors(0.03f, 0.11f, 0.63f, 0.17f));
-		DeckPanelSlot->SetOffsets(FMargin(0.f));
-	}
-	DeckList = WidgetTree->ConstructWidget<UScrollBox>();
-	DeckList->SetOrientation(Orient_Horizontal);
-	DeckPanel->SetContent(DeckList);
-
-	// 좌측: 선택한 칸 캐릭터의 설명과 스탯
-	CharacterInfo = AddPanel(Root, LOCTEXT("CharacterInfo", "캐릭터 설명"), FAnchors(0.03f, 0.19f, 0.24f, 0.92f));
-
-	// 가운데 상단: 시너지
-	UBorder* SynergyPanel = WidgetTree->ConstructWidget<UBorder>();
-	SynergyPanel->SetBrushColor(PanelColor);
-	SynergyPanel->SetPadding(FMargin(12.f, 8.f));
-	SynergyPanel->SetHorizontalAlignment(HAlign_Fill);
-	SynergyPanel->SetVerticalAlignment(VAlign_Center);
-	if (UCanvasPanelSlot* SynergySlot = Root->AddChildToCanvas(SynergyPanel))
-	{
-		SynergySlot->SetAnchors(FAnchors(0.26f, 0.19f, 0.63f, 0.27f));
-		SynergySlot->SetOffsets(FMargin(0.f));
-	}
-	SynergyBox = WidgetTree->ConstructWidget<UWrapBox>();
-	SynergyBox->SetInnerSlotPadding(FVector2D(8.f, 8.f));
-	SynergyPanel->SetContent(SynergyBox);
-
-	// 가운데: 편성 칸 6개 (3 x 2)
-	UBorder* SlotPanel = WidgetTree->ConstructWidget<UBorder>();
-	SlotPanel->SetBrushColor(PanelColor);
-	SlotPanel->SetPadding(FMargin(12.f));
-	if (UCanvasPanelSlot* SlotPanelSlot = Root->AddChildToCanvas(SlotPanel))
-	{
-		SlotPanelSlot->SetAnchors(FAnchors(0.26f, 0.29f, 0.63f, 0.86f));
-		SlotPanelSlot->SetOffsets(FMargin(0.f));
-	}
-	SlotGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
-	SlotGrid->SetSlotPadding(FMargin(8.f));
-	// 창이 작아지면 칸 크기를 고정한 채 6칸 전체를 함께 줄인다 (칸 안의 아이콘이 튀어나오지 않게)
-	UScaleBox* FitSlots = WidgetTree->ConstructWidget<UScaleBox>();
-	FitSlots->SetStretch(EStretch::ScaleToFit);
-	FitSlots->SetStretchDirection(EStretchDirection::DownOnly);
-	FitSlots->SetContent(SlotGrid);
-	SlotPanel->SetContent(FitSlots);
-
-	// 안내 문구
-	HintText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText);
-	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(HintText))
-	{
-		HintSlot->SetAnchors(FAnchors(0.445f, 0.89f));
-		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-		HintSlot->SetAutoSize(true);
-	}
-
-	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
-	// 구매 창 (맨 위에 겹친다. 평소에는 숨김)
-	PurchasePopup = WidgetTree->ConstructWidget<USamsaraPurchaseWidget>();
-	PurchasePopup->OnFinished.BindUObject(this, &USamsaraDeckEditWidget::HandlePurchaseFinished);
-	PurchasePopup->Close();
-
-	CharacterList = AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.65f, 0.11f, 0.97f, 0.51f));
-	WeaponList = AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.65f, 0.53f, 0.97f, 0.92f));
-
 	if (const USamsaraDeckConfig* Config = GetConfig())
 	{
 		WeaponCountTexts.Reset();
@@ -267,8 +153,135 @@ void USamsaraDeckEditWidget::BuildLayout()
 		}
 	}
 
+}
+
+void USamsaraDeckEditWidget::AddPanel(UCanvasPanel* Root, const FText& Title, const FAnchors& Anchors, const TCHAR* PanelName, const TCHAR* ListName)
+{
+	UBorder* Panel = Make<UBorder>(PanelName);
+	Panel->SetBrushColor(PanelColor);
+	Panel->SetPadding(FMargin(12.f));
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel))
+	{
+		PanelSlot->SetAnchors(Anchors);
+		PanelSlot->SetOffsets(FMargin(0.f));
+	}
+
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	Panel->SetContent(Column);
+
+	UTextBlock* Header = SamsaraUI::MakeText(WidgetTree, Title, 16, true, MutedText);
+	Header->SetJustification(ETextJustify::Left);
+	if (UVerticalBoxSlot* HeaderSlot = Column->AddChildToVerticalBox(Header))
+	{
+		HeaderSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
+	}
+
+	UScrollBox* Scroll = Make<UScrollBox>(ListName);
+	if (UVerticalBoxSlot* ScrollSlot = Column->AddChildToVerticalBox(Scroll))
+	{
+		ScrollSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
+}
+
+void USamsaraDeckEditWidget::BuildLayout()
+{
+	UCanvasPanel* Root = Make<UCanvasPanel>(TEXT("Root"));
+	WidgetTree->RootWidget = Root;
+
+	// 로비 위에 어둡게 깔리는 배경
+	UBorder* Dim = Make<UBorder>(TEXT("Dim"));
+	Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.6f));
+	if (UCanvasPanelSlot* DimSlot = Root->AddChildToCanvas(Dim))
+	{
+		DimSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+		DimSlot->SetOffsets(FMargin(0.f));
+	}
+
+	// 제목 + 닫기
+	UTextBlock* Title = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("Title", "덱 편성"), 28, true), TEXT("Title"));
+	if (UCanvasPanelSlot* TitleSlot = Root->AddChildToCanvas(Title))
+	{
+		TitleSlot->SetAnchors(FAnchors(0.03f, 0.04f));
+		TitleSlot->SetAutoSize(true);
+	}
+
+	UButton* Close = Named(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("Close", "닫기"), 18, nullptr, USamsaraButton::StaticClass()), TEXT("CloseButton"));
+	if (UCanvasPanelSlot* CloseSlot = Root->AddChildToCanvas(Close))
+	{
+		CloseSlot->SetAnchors(FAnchors(0.97f, 0.04f));
+		CloseSlot->SetAlignment(FVector2D(1.f, 0.f));
+		CloseSlot->SetAutoSize(true);
+	}
+
+	// 상단: 덱 버튼, 덱 추가 (가로로 나열)
+	UBorder* DeckPanel = Make<UBorder>(TEXT("DeckPanel"));
+	DeckPanel->SetBrushColor(PanelColor);
+	DeckPanel->SetPadding(FMargin(10.f, 6.f));
+	DeckPanel->SetVerticalAlignment(VAlign_Center);
+	if (UCanvasPanelSlot* DeckPanelSlot = Root->AddChildToCanvas(DeckPanel))
+	{
+		DeckPanelSlot->SetAnchors(FAnchors(0.03f, 0.11f, 0.63f, 0.17f));
+		DeckPanelSlot->SetOffsets(FMargin(0.f));
+	}
+	UScrollBox* Decks = Make<UScrollBox>(TEXT("DeckList"));
+	Decks->SetOrientation(Orient_Horizontal);
+	DeckPanel->SetContent(Decks);
+
+	// 좌측: 선택한 칸 캐릭터의 설명과 스탯
+	AddPanel(Root, LOCTEXT("CharacterInfo", "캐릭터 설명"), FAnchors(0.03f, 0.19f, 0.24f, 0.92f), TEXT("CharacterInfoPanel"), TEXT("CharacterInfo"));
+
+	// 가운데 상단: 시너지
+	UBorder* SynergyPanel = Make<UBorder>(TEXT("SynergyPanel"));
+	SynergyPanel->SetBrushColor(PanelColor);
+	SynergyPanel->SetPadding(FMargin(12.f, 8.f));
+	SynergyPanel->SetHorizontalAlignment(HAlign_Fill);
+	SynergyPanel->SetVerticalAlignment(VAlign_Center);
+	if (UCanvasPanelSlot* SynergySlot = Root->AddChildToCanvas(SynergyPanel))
+	{
+		SynergySlot->SetAnchors(FAnchors(0.26f, 0.19f, 0.63f, 0.27f));
+		SynergySlot->SetOffsets(FMargin(0.f));
+	}
+	UWrapBox* Synergy = Make<UWrapBox>(TEXT("SynergyBox"));
+	Synergy->SetInnerSlotPadding(FVector2D(8.f, 8.f));
+	SynergyPanel->SetContent(Synergy);
+
+	// 가운데: 편성 칸 6개 (3 x 2)
+	UBorder* SlotPanel = Make<UBorder>(TEXT("SlotPanel"));
+	SlotPanel->SetBrushColor(PanelColor);
+	SlotPanel->SetPadding(FMargin(12.f));
+	if (UCanvasPanelSlot* SlotPanelSlot = Root->AddChildToCanvas(SlotPanel))
+	{
+		SlotPanelSlot->SetAnchors(FAnchors(0.26f, 0.29f, 0.63f, 0.86f));
+		SlotPanelSlot->SetOffsets(FMargin(0.f));
+	}
+	UUniformGridPanel* Slots = Make<UUniformGridPanel>(TEXT("SlotGrid"));
+	Slots->SetSlotPadding(FMargin(8.f));
+	// 창이 작아지면 칸 크기를 고정한 채 6칸 전체를 함께 줄인다 (칸 안의 아이콘이 튀어나오지 않게)
+	UScaleBox* FitSlots = Make<UScaleBox>(TEXT("FitSlots"));
+	FitSlots->SetStretch(EStretch::ScaleToFit);
+	FitSlots->SetStretchDirection(EStretchDirection::DownOnly);
+	FitSlots->SetContent(Slots);
+	SlotPanel->SetContent(FitSlots);
+
+	// 안내 문구
+	UTextBlock* Hint = Named(SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText), TEXT("HintText"));
+	if (UCanvasPanelSlot* HintSlot = Root->AddChildToCanvas(Hint))
+	{
+		HintSlot->SetAnchors(FAnchors(0.445f, 0.89f));
+		HintSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		HintSlot->SetAutoSize(true);
+	}
+
+	// 우측 상단: 캐릭터 리스트 / 우측 하단: 장비 리스트
+	// 구매 창 (맨 위에 겹친다. 평소에는 숨김)
+	USamsaraPurchaseWidget* Popup = Make<USamsaraPurchaseWidget>(TEXT("PurchasePopup"), LoadWidgetClass<USamsaraPurchaseWidget>(SamsaraWidgetPaths::Purchase));
+	Popup->SetVisibility(ESlateVisibility::Collapsed);
+
+	AddPanel(Root, LOCTEXT("Characters", "캐릭터 리스트"), FAnchors(0.65f, 0.11f, 0.97f, 0.51f), TEXT("CharacterPanel"), TEXT("CharacterList"));
+	AddPanel(Root, LOCTEXT("Weapons", "장비 리스트"), FAnchors(0.65f, 0.53f, 0.97f, 0.92f), TEXT("WeaponPanel"), TEXT("WeaponList"));
+
 	// 구매 창은 가장 나중에 넣어 다른 패널 위에 그려지게
-	if (UCanvasPanelSlot* PopupSlot = Root->AddChildToCanvas(PurchasePopup))
+	if (UCanvasPanelSlot* PopupSlot = Root->AddChildToCanvas(Popup))
 	{
 		PopupSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 		PopupSlot->SetOffsets(FMargin(0.f));

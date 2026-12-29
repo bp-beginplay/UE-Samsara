@@ -13,6 +13,12 @@ public class Samsara : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "UMG", "Slate", "SlateCore", "NavigationSystem", "RenderCore", "CascadeRuntime" });
 
+		// 위젯 블루프린트를 만드는 에디터 전용 도구 (SamsaraWidgetBaker)
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "UMGEditor", "AssetRegistry" });
+		}
+
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 		
