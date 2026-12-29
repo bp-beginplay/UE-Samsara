@@ -116,20 +116,24 @@ void USamsaraBattleWidget::BuildLayout()
 
 void USamsaraBattleWidget::BuildActionButtons()
 {
-	struct FRowItem { ESamsaraActionButton Action; FText Name; FText Key; float Width; };
+	// 스킬, 기본공격, 이동은 정사각형, 실행과 취소는 가로로 긴 직사각형
+	constexpr float Square = 64.f;
+	constexpr float WideWidth = 106.f;
+	constexpr float WideHeight = 44.f;
+	struct FRowItem { ESamsaraActionButton Action; FText Name; FText Key; float Width; float Height; };
 	const TArray<TArray<FRowItem>> Rows = {
 		{
-			{ ESamsaraActionButton::SkillE, LOCTEXT("ActSkill1", "스킬1"), LOCTEXT("KeyE", "E"), 80.f },
-			{ ESamsaraActionButton::SkillR, LOCTEXT("ActSkill2", "스킬2"), LOCTEXT("KeyR", "R"), 80.f },
-			{ ESamsaraActionButton::Ultimate, LOCTEXT("ActSkill3", "스킬3"), LOCTEXT("KeyT", "T"), 80.f },
+			{ ESamsaraActionButton::SkillE, LOCTEXT("ActSkill1", "스킬1"), LOCTEXT("KeyE", "E"), Square, Square },
+			{ ESamsaraActionButton::SkillR, LOCTEXT("ActSkill2", "스킬2"), LOCTEXT("KeyR", "R"), Square, Square },
+			{ ESamsaraActionButton::Ultimate, LOCTEXT("ActSkill3", "스킬3"), LOCTEXT("KeyT", "T"), Square, Square },
 		},
 		{
-			{ ESamsaraActionButton::Basic, LOCTEXT("ActBasic", "기본공격"), LOCTEXT("KeyF", "F"), 122.f },
-			{ ESamsaraActionButton::Move, LOCTEXT("ActMove", "이동"), LOCTEXT("KeyQ", "Q"), 122.f },
+			{ ESamsaraActionButton::Basic, LOCTEXT("ActBasic", "기본공격"), LOCTEXT("KeyF", "F"), Square, Square },
+			{ ESamsaraActionButton::Move, LOCTEXT("ActMove", "이동"), LOCTEXT("KeyQ", "Q"), Square, Square },
 		},
 		{
-			{ ESamsaraActionButton::Execute, LOCTEXT("ActExecute", "실행"), LOCTEXT("KeySpace", "스페이스바"), 122.f },
-			{ ESamsaraActionButton::Cancel, LOCTEXT("ActCancel", "취소"), LOCTEXT("KeyRightClick", "우클릭"), 122.f },
+			{ ESamsaraActionButton::Execute, LOCTEXT("ActExecute", "실행"), LOCTEXT("KeySpace", "스페이스바"), WideWidth, WideHeight },
+			{ ESamsaraActionButton::Cancel, LOCTEXT("ActCancel", "취소"), LOCTEXT("KeyRightClick", "우클릭"), WideWidth, WideHeight },
 		},
 	};
 
@@ -161,7 +165,7 @@ void USamsaraBattleWidget::BuildActionButtons()
 
 			USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>();
 			Box->SetWidthOverride(Item.Width);
-			Box->SetHeightOverride(52.f);
+			Box->SetHeightOverride(Item.Height);
 			Box->SetContent(Entry.Button);
 			Entry.Frame = WidgetTree->ConstructWidget<UBorder>();
 			Entry.Frame->SetPadding(FMargin(3.f));
