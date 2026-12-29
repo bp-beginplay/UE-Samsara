@@ -1,4 +1,4 @@
-﻿#include "SamsaraGameInstance.h"
+#include "SamsaraGameInstance.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/StreamableManager.h"
 
@@ -133,6 +133,21 @@ USamsaraDeckConfig* USamsaraGameInstance::GetDeckConfig() const
 	if (!CachedConfig)
 	{
 		CachedConfig = DeckConfigAsset.LoadSynchronous();
+		// 스탯 표(DT_Characters)의 값으로 캐릭터 스탯과 속성을 덮어쓴다
+		if (CachedConfig && CachedConfig->CharacterStats)
+		{
+			for (FSamsaraCharacterDef& Character : CachedConfig->Characters)
+			{
+				if (const FSamsaraCharacterStatRow* Row = CachedConfig->CharacterStats->FindRow<FSamsaraCharacterStatRow>(Character.Id, TEXT("CharacterStats"), false))
+				{
+					Character.Health = Row->Health;
+					Character.Attack = Row->Attack;
+					Character.Defense = Row->Defense;
+					Character.Speed = Row->Speed;
+					Character.Element = Row->Element;
+				}
+			}
+		}
 	}
 	return CachedConfig;
 }

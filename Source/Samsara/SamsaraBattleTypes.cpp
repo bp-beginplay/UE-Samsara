@@ -37,7 +37,7 @@ float USamsaraBattleConfig::GetElementMultiplier(ESamsaraElement Attacker, ESams
 	return 1.f; // 묶음 사이
 }
 
-int32 USamsaraBattleConfig::CalcDamage(float Attack, float Defense, float ElementMultiplier, bool bCritical, bool bWeakness, bool bGuard) const
+int32 USamsaraBattleConfig::CalcDamage(float Attack, float SkillMultiplier, float Defense, float ElementMultiplier, bool bCritical, bool bWeakness, bool bGuard) const
 {
 	if (Attack <= 0.f)
 	{
@@ -48,8 +48,9 @@ int32 USamsaraBattleConfig::CalcDamage(float Attack, float Defense, float Elemen
 	{
 		EffectiveDefense = 0.f;
 	}
-	const float Damage = Attack * Attack / (Attack + EffectiveDefense) * ElementMultiplier * (bCritical ? CriticalMultiplier : 1.f);
-	return FMath::RoundToInt32(Damage);
+	const float Damage = (Attack * SkillMultiplier - EffectiveDefense) * ElementMultiplier * (bCritical ? CriticalMultiplier : 1.f);
+	// 방어력이 공격보다 높으면 0 (음수 데미지로 회복되지 않게)
+	return FMath::Max(0, FMath::RoundToInt32(Damage));
 }
 
 ESamsaraReaction USamsaraBattleConfig::RollReaction(TFunctionRef<float()> Roll, bool bCanCounter) const
@@ -82,11 +83,14 @@ bool FSamsaraBattleRulesTest::RunTest(const FString& Parameters)
 	using E = ESamsaraElement;
 	const USamsaraBattleConfig* Config = NewObject<USamsaraBattleConfig>();
 
-	TestEqual(TEXT("기본"), Config->CalcDamage(10, 10, 1, false, false, false), 5);
-	TestEqual(TEXT("방어"), Config->CalcDamage(10, 10, 1, false, false, true), 3);
-	TestEqual(TEXT("약점"), Config->CalcDamage(10, 10, 1, false, true, false), 10);
-	TestEqual(TEXT("약점은 방어 반응도 무시"), Config->CalcDamage(10, 10, 1, false, true, true), 10);
-	TestEqual(TEXT("치명타 + 약점"), Config->CalcDamage(10, 10, 1, true, true, false), 15);
+	TestEqual(TEXT("기본"), Config->CalcDamage(20, 1, 10, 1, false, false, false), 10);
+	TestEqual(TEXT("방어"), Config->CalcDamage(20, 1, 10, 1, false, false, true), 0);
+	TestEqual(TEXT("약점"), Config->CalcDamage(20, 1, 10, 1, false, true, false), 20);
+	TestEqual(TEXT("약점은 방어 반응도 무시"), Config->CalcDamage(20, 1, 10, 1, false, true, true), 20);
+	TestEqual(TEXT("치명타 + 약점"), Config->CalcDamage(20, 1, 10, 1, true, true, false), 30);
+	TestEqual(TEXT("스킬 배율"), Config->CalcDamage(20, 1.5f, 10, 1, false, false, false), 20);
+	TestEqual(TEXT("속성 배율"), Config->CalcDamage(20, 1, 10, 1.5f, false, false, false), 15);
+	TestEqual(TEXT("방어력이 더 높으면 0"), Config->CalcDamage(10, 1, 14, 1, false, false, false), 0);
 
 	auto Element = [](E A, E B) { return USamsaraBattleConfig::GetElementMultiplier(A, B); };
 	TestEqual(TEXT("빛->어둠"), Element(E::Light, E::Dark), 1.5f);

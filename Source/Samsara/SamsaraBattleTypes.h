@@ -99,8 +99,14 @@ public:
 	/** 기획서 속성 상성 배율. 속성이 미정이면 1 */
 	static float GetElementMultiplier(ESamsaraElement Attacker, ESamsaraElement Target);
 
-	/** 데미지 (임시 공식): 공격력² / (공격력 + 방어력) x 속성 배율 x 치명타. 약점이면 방어력 0, 방어 반응이면 방어력 2배 */
-	int32 CalcDamage(float Attack, float Defense, float ElementMultiplier, bool bCritical, bool bWeakness, bool bGuard) const;
+	/** 기본공격의 스킬 배율 (기획서: 1) */
+	static constexpr float BasicAttackSkillMultiplier = 1.f;
+
+	/**
+	 * 데미지 = (공격력 x 스킬 배율 - 방어력) x 속성 배율 x 치명타 배율, 반올림.
+	 * 약점이면 방어력 0, 방어 반응이면 방어력 2배. 결과가 0보다 작으면 0
+	 */
+	int32 CalcDamage(float Attack, float SkillMultiplier, float Defense, float ElementMultiplier, bool bCritical, bool bWeakness, bool bGuard) const;
 
 	/** 확률이 높은 반응부터 차례로 판정한다. Roll 은 0~1 난수를 돌려주는 함수. bCanCounter 가 false 면(공격자가 사거리 밖) 반격은 건너뛴다 */
 	ESamsaraReaction RollReaction(TFunctionRef<float()> Roll, bool bCanCounter) const;

@@ -452,7 +452,7 @@ void ASamsaraBattleGameMode::ResolveAttack(const FAttackStep& Step)
 	const bool bCritical = FMath::FRand() < Battle().GetConfig().CriticalChance;
 	const bool bWeakness = FMath::FRand() < Battle().GetConfig().WeaknessChance;
 	const float Element = USamsaraBattleConfig::GetElementMultiplier(Attacker->GetCharacter().Element, Target->GetCharacter().Element);
-	const int32 Damage = Battle().GetConfig().CalcDamage(Attacker->Attack, Target->Defense, Element, bCritical, bWeakness, Reaction == ESamsaraReaction::Guard);
+	const int32 Damage = Battle().GetConfig().CalcDamage(Attacker->Attack, USamsaraBattleConfig::BasicAttackSkillMultiplier, Target->Defense, Element, bCritical, bWeakness, Reaction == ESamsaraReaction::Guard);
 	Target->ApplyDamage(Damage);
 	Attacker->MulticastImpact(Target, Reaction == ESamsaraReaction::Guard, bCritical);
 

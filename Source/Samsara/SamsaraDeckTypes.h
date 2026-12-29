@@ -1,10 +1,11 @@
-﻿// Samsara - 덱 편성 데이터
+// Samsara - 덱 편성 데이터
 // 캐릭터/무기/시너지 기준은 기획 확정 전까지 DA_DeckConfig(에디터에서 수정 가능)에 임시 값으로 둔다.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Engine/DataTable.h"
 #include "GameFramework/SaveGame.h"
 #include "SamsaraDeckTypes.generated.h"
 
@@ -196,6 +197,31 @@ enum class ESamsaraSynergyTier : uint8
 	Gold,
 };
 
+/**
+ * 캐릭터 스탯 표의 한 줄. 표: /Game/Data/DT_Characters, 줄 이름 = 캐릭터 Id (예: Aurora).
+ * 게임은 덱 설정을 불러올 때 이 표의 값으로 캐릭터 스탯과 속성을 덮어쓴다. 표에 없는 캐릭터는 덱 설정 값을 그대로 쓴다.
+ */
+USTRUCT(BlueprintType)
+struct FSamsaraCharacterStatRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Health = 100;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Attack = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Defense = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	int32 Speed = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	ESamsaraElement Element = ESamsaraElement::Undecided;
+};
+
 /** 덱 편성 기준 데이터. 에셋: /Game/Data/DA_DeckConfig */
 UCLASS(BlueprintType)
 class SAMSARA_API USamsaraDeckConfig : public UDataAsset
@@ -208,6 +234,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Deck")
 	TArray<FSamsaraWeaponDef> Weapons;
+
+	/** 캐릭터 스탯 표 (FSamsaraCharacterStatRow). 있으면 Characters 의 스탯과 속성보다 우선한다 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Deck", meta = (RequiredAssetDataTags = "RowStructure=/Script/Samsara.SamsaraCharacterStatRow"))
+	TObjectPtr<UDataTable> CharacterStats;
 
 	/** 같은 특성 캐릭터가 이 수 이상이면 동 / 은 / 금 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Synergy")
