@@ -131,6 +131,16 @@ struct FSamsaraCharacterDef
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Reaction")
 	float CounterChance = 0.15f;
 
+	/** 전투 보정 확률. DT_Characters 표에서 채운다 */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Modifier")
+	float CriticalChance = 0.20f;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Modifier")
+	float WeaknessChance = 0.20f;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Modifier")
+	float SupportChance = 0.20f;
+
 	/** 덱 칸에 보여 줄 특성(시너지) 아이콘 (임시) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UTexture2D> TraitIcon;
@@ -240,6 +250,17 @@ struct FSamsaraCharacterStatRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
 	float CounterChance = 0.15f;
+
+	/** 전투 보정 확률 0~1 (임시). 이 캐릭터가 공격할 때 서로 독립적으로 판정한다 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
+	float CriticalChance = 0.20f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
+	float WeaknessChance = 0.20f;
+
+	/** 이 캐릭터가 공격할 때 사거리 안의 아군이 먼저 기본공격을 할 확률 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
+	float SupportChance = 0.20f;
 };
 
 /** 덱 편성 기준 데이터. 에셋: /Game/Data/DA_DeckConfig */

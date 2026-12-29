@@ -339,7 +339,7 @@ void ASamsaraBattleGameMode::BeginSkill()
 	ASamsaraBattleUnit* Target = FindEnemyAt(SkillPoint, ActingUnit->Team);
 
 	// 지원: Target 이 기본공격 사거리 안에 있는 아군들이 먼저 기본공격을 한다
-	if (Target && FMath::FRand() < Battle().GetConfig().SupportChance)
+	if (Target && FMath::FRand() < ActingUnit->GetCharacter().SupportChance)
 	{
 		for (ASamsaraBattleUnit* Ally : Battle().GetUnits())
 		{
@@ -450,8 +450,9 @@ void ASamsaraBattleGameMode::ResolveAttack(const FAttackStep& Step)
 		return;
 	}
 
-	const bool bCritical = FMath::FRand() < Battle().GetConfig().CriticalChance;
-	const bool bWeakness = FMath::FRand() < Battle().GetConfig().WeaknessChance;
+	// 치명타와 약점은 공격하는 캐릭터의 확률로 판정한다
+	const bool bCritical = FMath::FRand() < Attacker->GetCharacter().CriticalChance;
+	const bool bWeakness = FMath::FRand() < Attacker->GetCharacter().WeaknessChance;
 	const float Element = USamsaraBattleConfig::GetElementMultiplier(Attacker->GetCharacter().Element, Target->GetCharacter().Element);
 	const int32 Damage = Battle().GetConfig().CalcDamage(Attacker->Attack, USamsaraBattleConfig::BasicAttackSkillMultiplier, Target->Defense, Element, bCritical, bWeakness, Reaction == ESamsaraReaction::Guard);
 	Target->ApplyDamage(Damage);

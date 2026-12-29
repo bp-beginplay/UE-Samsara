@@ -148,6 +148,9 @@ USamsaraDeckConfig* USamsaraGameInstance::GetDeckConfig() const
 					Character.EvadeChance = Row->EvadeChance;
 					Character.GuardChance = Row->GuardChance;
 					Character.CounterChance = Row->CounterChance;
+					Character.CriticalChance = Row->CriticalChance;
+					Character.WeaknessChance = Row->WeaknessChance;
+					Character.SupportChance = Row->SupportChance;
 				}
 			}
 		}

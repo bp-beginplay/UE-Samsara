@@ -66,21 +66,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack")
 	float BasicAttackPointRadius = 1.f;
 
-	// 피격 반응 확률(회피, 방어, 반격)은 캐릭터마다 다르다: DT_Characters 표
+	// 피격 반응 확률(회피, 방어, 반격)과 전투 보정 확률(치명타, 약점, 지원)은 캐릭터마다 다르다: DT_Characters 표
 
-	/** 전투 보정 확률 (임시). 서로 독립적으로 판정한다 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
-	float CriticalChance = 0.20f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
-	float WeaknessChance = 0.20f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
-	float SupportChance = 0.20f;
-
-	/** 기획서: 치명타는 최종 데미지 1.5배 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier")
-	float CriticalMultiplier = 1.5f;
+	/** 기획서: 치명타는 최종 데미지 1.5배 (고정) */
+	static constexpr float CriticalMultiplier = 1.5f;
 
 	/** 기획서: 방어 반응은 방어력 2배 (고정) */
 	static constexpr float GuardDefenseMultiplier = 2.f;
