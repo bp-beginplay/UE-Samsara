@@ -100,25 +100,25 @@ struct FSamsaraCharacterDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character", meta = (MultiLine = true))
 	FText Description;
 
-	/** 속성 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
+	/** 속성. DT_Characters 표에서 채운다 (덱 설정에서는 편집하지 않는다) */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Character")
 	ESamsaraElement Element = ESamsaraElement::Undecided;
 
 	/** 스킬 목록. 비어 있으면 구매창에 임시 칸이 나온다 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TArray<FSamsaraSkillDef> Skills;
 
-	/** 스탯 (임시 값) */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	/** 스탯. DT_Characters 표에서 채운다 (덱 설정에서는 편집하지 않는다) */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Stats")
 	int32 Health = 100;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Stats")
 	int32 Attack = 10;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Stats")
 	int32 Defense = 10;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Stats")
 	int32 Speed = 10;
 
 	/** 덱 칸에 보여 줄 특성(시너지) 아이콘 (임시) */
@@ -199,7 +199,7 @@ enum class ESamsaraSynergyTier : uint8
 
 /**
  * 캐릭터 스탯 표의 한 줄. 표: /Game/Data/DT_Characters, 줄 이름 = 캐릭터 Id (예: Aurora).
- * 게임은 덱 설정을 불러올 때 이 표의 값으로 캐릭터 스탯과 속성을 덮어쓴다. 표에 없는 캐릭터는 덱 설정 값을 그대로 쓴다.
+ * 게임은 덱 설정을 불러올 때 이 표에서 캐릭터 스탯과 속성을 채운다. 표에 없는 캐릭터는 기본값(체력 100, 나머지 10, 속성 미정)이다.
  */
 USTRUCT(BlueprintType)
 struct FSamsaraCharacterStatRow : public FTableRowBase
@@ -235,7 +235,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Deck")
 	TArray<FSamsaraWeaponDef> Weapons;
 
-	/** 캐릭터 스탯 표 (FSamsaraCharacterStatRow). 있으면 Characters 의 스탯과 속성보다 우선한다 */
+	/** 캐릭터 스탯 표 (FSamsaraCharacterStatRow). 캐릭터의 스탯과 속성은 여기서만 편집한다 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Deck", meta = (RequiredAssetDataTags = "RowStructure=/Script/Samsara.SamsaraCharacterStatRow"))
 	TObjectPtr<UDataTable> CharacterStats;
 

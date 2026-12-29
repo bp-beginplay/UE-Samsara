@@ -133,7 +133,7 @@ USamsaraDeckConfig* USamsaraGameInstance::GetDeckConfig() const
 	if (!CachedConfig)
 	{
 		CachedConfig = DeckConfigAsset.LoadSynchronous();
-		// 스탯 표(DT_Characters)의 값으로 캐릭터 스탯과 속성을 덮어쓴다
+		// 캐릭터 스탯과 속성은 스탯 표(DT_Characters)에서 채운다
 		if (CachedConfig && CachedConfig->CharacterStats)
 		{
 			for (FSamsaraCharacterDef& Character : CachedConfig->Characters)
