@@ -145,6 +145,9 @@ USamsaraDeckConfig* USamsaraGameInstance::GetDeckConfig() const
 					Character.Defense = Row->Defense;
 					Character.Speed = Row->Speed;
 					Character.Element = Row->Element;
+					Character.EvadeChance = Row->EvadeChance;
+					Character.GuardChance = Row->GuardChance;
+					Character.CounterChance = Row->CounterChance;
 				}
 			}
 		}

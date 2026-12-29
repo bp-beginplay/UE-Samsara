@@ -121,6 +121,16 @@ struct FSamsaraCharacterDef
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Stats")
 	int32 Speed = 10;
 
+	/** 피격 반응 확률. DT_Characters 표에서 채운다 */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Reaction")
+	float EvadeChance = 0.10f;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Reaction")
+	float GuardChance = 0.20f;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Reaction")
+	float CounterChance = 0.15f;
+
 	/** 덱 칸에 보여 줄 특성(시너지) 아이콘 (임시) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character")
 	TSoftObjectPtr<UTexture2D> TraitIcon;
@@ -220,6 +230,16 @@ struct FSamsaraCharacterStatRow : public FTableRowBase
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	ESamsaraElement Element = ESamsaraElement::Undecided;
+
+	/** 피격 반응 확률 0~1 (임시). 확률이 높은 반응부터 판정한다 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
+	float EvadeChance = 0.10f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
+	float GuardChance = 0.20f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
+	float CounterChance = 0.15f;
 };
 
 /** 덱 편성 기준 데이터. 에셋: /Game/Data/DA_DeckConfig */

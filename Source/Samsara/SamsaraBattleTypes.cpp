@@ -53,7 +53,7 @@ int32 USamsaraBattleConfig::CalcDamage(float Attack, float SkillMultiplier, floa
 	return FMath::Max(0, FMath::RoundToInt32(Damage));
 }
 
-ESamsaraReaction USamsaraBattleConfig::RollReaction(TFunctionRef<float()> Roll, bool bCanCounter) const
+ESamsaraReaction USamsaraBattleConfig::RollReaction(TFunctionRef<float()> Roll, bool bCanCounter, float EvadeChance, float GuardChance, float CounterChance)
 {
 	TArray<TPair<float, ESamsaraReaction>> Order;
 	Order.Emplace(EvadeChance, ESamsaraReaction::Evade);
@@ -107,10 +107,10 @@ bool FSamsaraBattleRulesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("미정"), Element(E::Undecided, E::Undecided), 1.f);
 
 	// 판정 순서: 방어 20% -> 반격 15% -> 회피 10%
-	auto Reaction = [Config](TArray<float> Rolls, bool bCanCounter = true)
+	auto Reaction = [](TArray<float> Rolls, bool bCanCounter = true)
 	{
 		int32 Index = 0;
-		return Config->RollReaction([&Rolls, &Index]() { return Rolls[Index++]; }, bCanCounter);
+		return USamsaraBattleConfig::RollReaction([&Rolls, &Index]() { return Rolls[Index++]; }, bCanCounter, 0.10f, 0.20f, 0.15f);
 	};
 	TestTrue(TEXT("첫 판정은 방어"), Reaction({ 0.05f }) == ESamsaraReaction::Guard);
 	TestTrue(TEXT("둘째 판정은 반격"), Reaction({ 0.9f, 0.05f }) == ESamsaraReaction::Counter);

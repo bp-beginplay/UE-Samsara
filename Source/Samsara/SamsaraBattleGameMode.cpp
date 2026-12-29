@@ -439,7 +439,8 @@ void ASamsaraBattleGameMode::ResolveAttack(const FAttackStep& Step)
 	// 반격에 의한 피격 반응은 일어나지 않는다
 	const ESamsaraReaction Reaction = Step.Kind == EAttackKind::Counter
 		? ESamsaraReaction::None
-		: Battle().GetConfig().RollReaction([]() { return FMath::FRand(); }, bCanCounter);
+		: USamsaraBattleConfig::RollReaction([]() { return FMath::FRand(); }, bCanCounter,
+			Target->GetCharacter().EvadeChance, Target->GetCharacter().GuardChance, Target->GetCharacter().CounterChance);
 
 	if (Reaction == ESamsaraReaction::Evade)
 	{

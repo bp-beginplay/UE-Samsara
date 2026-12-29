@@ -66,15 +66,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack")
 	float BasicAttackPointRadius = 1.f;
 
-	/** 피격 반응 확률 (임시). 확률이 높은 반응부터 판정한다 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
-	float EvadeChance = 0.10f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
-	float GuardChance = 0.20f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = 0, ClampMax = 1))
-	float CounterChance = 0.15f;
+	// 피격 반응 확률(회피, 방어, 반격)은 캐릭터마다 다르다: DT_Characters 표
 
 	/** 전투 보정 확률 (임시). 서로 독립적으로 판정한다 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
@@ -86,12 +78,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier", meta = (ClampMin = 0, ClampMax = 1))
 	float SupportChance = 0.20f;
 
-	/** 기획서: 치명타는 최종 데미지 1.5배, 방어는 방어력 2배 */
+	/** 기획서: 치명타는 최종 데미지 1.5배 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Modifier")
 	float CriticalMultiplier = 1.5f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction")
-	float GuardDefenseMultiplier = 2.f;
+	/** 기획서: 방어 반응은 방어력 2배 (고정) */
+	static constexpr float GuardDefenseMultiplier = 2.f;
 
 	/** 기본공격 사거리, cm */
 	float GetBasicAttackRange(ESamsaraWeaponType WeaponType) const;
@@ -108,6 +100,9 @@ public:
 	 */
 	int32 CalcDamage(float Attack, float SkillMultiplier, float Defense, float ElementMultiplier, bool bCritical, bool bWeakness, bool bGuard) const;
 
-	/** 확률이 높은 반응부터 차례로 판정한다. Roll 은 0~1 난수를 돌려주는 함수. bCanCounter 가 false 면(공격자가 사거리 밖) 반격은 건너뛴다 */
-	ESamsaraReaction RollReaction(TFunctionRef<float()> Roll, bool bCanCounter) const;
+	/**
+	 * Target 캐릭터의 반응 확률로, 확률이 높은 반응부터 차례로 판정한다. Roll 은 0~1 난수를 돌려주는 함수.
+	 * bCanCounter 가 false 면(공격자가 사거리 밖) 반격은 건너뛴다
+	 */
+	static ESamsaraReaction RollReaction(TFunctionRef<float()> Roll, bool bCanCounter, float EvadeChance, float GuardChance, float CounterChance);
 };
