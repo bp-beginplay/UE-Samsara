@@ -11,6 +11,7 @@ class ASamsaraBattlePlayerController;
 class ASamsaraBattleUnit;
 class UBorder;
 class UButton;
+class UImage;
 class USamsaraButton;
 class UUniformGridPanel;
 class UCanvasPanel;
@@ -157,8 +158,31 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TurnText;
 
+	/** 중앙 하단: 조종 중인 유닛의 얼굴, 체력, 스탯 */
+	void BuildUnitInfo();
+	void UpdateUnitInfo(const ASamsaraBattleUnit* Unit);
+
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> UnitText;
+	TObjectPtr<UBorder> UnitInfoPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> UnitInfoFace;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> UnitInfoName;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> UnitInfoHealthBar;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> UnitInfoHealthText;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> UnitInfoStats;
+
+	/** 얼굴 이미지를 마지막으로 넣은 유닛 */
+	UPROPERTY(Transient)
+	TObjectPtr<const ASamsaraBattleUnit> UnitInfoShown;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> GuideText;

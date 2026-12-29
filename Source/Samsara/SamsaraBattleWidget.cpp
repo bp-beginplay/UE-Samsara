@@ -82,7 +82,6 @@ void USamsaraBattleWidget::BuildLayout()
 
 	TurnText = AddText(FVector2D(0.5f, 0.03f), 28, FLinearColor::White);
 	NoticeText = AddText(FVector2D(0.5f, 0.12f), 22, FLinearColor(1.f, 0.85f, 0.4f));
-	UnitText = AddText(FVector2D(0.5f, 0.91f), 20, FLinearColor::White);
 	GuideText = AddText(FVector2D(0.5f, 0.97f), 16, FLinearColor(0.85f, 0.85f, 0.85f));
 	ResultText = AddText(FVector2D(0.5f, 0.42f), 56, FLinearColor(1.f, 0.85f, 0.4f));
 
@@ -111,7 +110,102 @@ void USamsaraBattleWidget::BuildLayout()
 		GridSlot->SetAutoSize(true);
 	}
 	BuildActionButtons();
+	BuildUnitInfo();
 	BuildCover();
+}
+
+void USamsaraBattleWidget::BuildUnitInfo()
+{
+	// [얼굴] [번호 이름 / 체력 막대 / 스탯]
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	UnitInfoFace = WidgetTree->ConstructWidget<UImage>();
+	USizeBox* FaceBox = WidgetTree->ConstructWidget<USizeBox>();
+	FaceBox->SetWidthOverride(72.f);
+	FaceBox->SetHeightOverride(72.f);
+	FaceBox->SetContent(UnitInfoFace);
+	UBorder* FaceFrame = WidgetTree->ConstructWidget<UBorder>();
+	FaceFrame->SetBrushColor(FLinearColor(1.f, 0.75f, 0.25f));
+	FaceFrame->SetPadding(FMargin(3.f));
+	FaceFrame->SetContent(FaceBox);
+	if (UHorizontalBoxSlot* FaceSlot = Row->AddChildToHorizontalBox(FaceFrame))
+	{
+		FaceSlot->SetVerticalAlignment(VAlign_Center);
+		FaceSlot->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+	}
+
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	UnitInfoName = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 18, true);
+	UnitInfoName->SetJustification(ETextJustify::Left);
+	Column->AddChildToVerticalBox(UnitInfoName);
+
+	// 체력 막대 위에 "현재/최대"를 겹친다
+	UOverlay* HealthStack = WidgetTree->ConstructWidget<UOverlay>();
+	UnitInfoHealthBar = WidgetTree->ConstructWidget<UProgressBar>();
+	UnitInfoHealthBar->SetFillColorAndOpacity(FLinearColor(0.25f, 0.8f, 0.3f));
+	if (UOverlaySlot* BarSlot = HealthStack->AddChildToOverlay(UnitInfoHealthBar))
+	{
+		BarSlot->SetHorizontalAlignment(HAlign_Fill);
+		BarSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+	UnitInfoHealthText = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 12, true);
+	AddShadow(UnitInfoHealthText);
+	if (UOverlaySlot* HealthTextSlot = HealthStack->AddChildToOverlay(UnitInfoHealthText))
+	{
+		HealthTextSlot->SetHorizontalAlignment(HAlign_Center);
+		HealthTextSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	USizeBox* HealthBox = WidgetTree->ConstructWidget<USizeBox>();
+	HealthBox->SetWidthOverride(260.f);
+	HealthBox->SetHeightOverride(18.f);
+	HealthBox->SetContent(HealthStack);
+	if (UVerticalBoxSlot* HealthSlot = Column->AddChildToVerticalBox(HealthBox))
+	{
+		HealthSlot->SetPadding(FMargin(0.f, 4.f));
+	}
+
+	UnitInfoStats = SamsaraUI::MakeText(WidgetTree, FText::GetEmpty(), 14, false, FLinearColor(0.9f, 0.9f, 0.9f));
+	UnitInfoStats->SetJustification(ETextJustify::Left);
+	Column->AddChildToVerticalBox(UnitInfoStats);
+	if (UHorizontalBoxSlot* ColumnSlot = Row->AddChildToHorizontalBox(Column))
+	{
+		ColumnSlot->SetVerticalAlignment(VAlign_Center);
+	}
+
+	UnitInfoPanel = WidgetTree->ConstructWidget<UBorder>();
+	UnitInfoPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	UnitInfoPanel->SetPadding(FMargin(8.f));
+	UnitInfoPanel->SetContent(Row);
+	UnitInfoPanel->SetVisibility(ESlateVisibility::Collapsed);
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(UnitInfoPanel))
+	{
+		PanelSlot->SetAnchors(FAnchors(0.5f, 1.f));
+		PanelSlot->SetAlignment(FVector2D(0.5f, 1.f));
+		PanelSlot->SetPosition(FVector2D(0.f, -60.f)); // 아래 안내 문구와 겹치지 않게
+		PanelSlot->SetAutoSize(true);
+	}
+}
+
+void USamsaraBattleWidget::UpdateUnitInfo(const ASamsaraBattleUnit* Unit)
+{
+	UnitInfoPanel->SetVisibility(Unit ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (!Unit)
+	{
+		UnitInfoShown = nullptr;
+		return;
+	}
+	if (UnitInfoShown != Unit)
+	{
+		UnitInfoShown = Unit;
+		if (UTexture2D* Face = Unit->GetCharacter().Icon.LoadSynchronous())
+		{
+			UnitInfoFace->SetBrushFromTexture(Face);
+		}
+		UnitInfoName->SetText(FText::Format(LOCTEXT("UnitInfoName", "{0}  {1}"), Unit->Number, Unit->GetCharacter().DisplayName));
+	}
+	UnitInfoHealthBar->SetPercent(static_cast<float>(Unit->Health) / FMath::Max(1, Unit->MaxHealth));
+	UnitInfoHealthText->SetText(FText::Format(LOCTEXT("UnitInfoHealth", "체력 {0} / {1}"), Unit->Health, Unit->MaxHealth));
+	UnitInfoStats->SetText(FText::Format(LOCTEXT("UnitInfoStats", "공격력 {0}     방어력 {1}     속도 {2}"), Unit->Attack, Unit->Defense, Unit->Speed));
 }
 
 void USamsaraBattleWidget::BuildActionButtons()
@@ -577,16 +671,9 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 
 	// 다음에 할 일을 안내한다
 	FText Guide;
-	FText UnitInfo;
 	if (Player->CanCommand())
 	{
 		const ASamsaraBattleUnit* Unit = Player->GetSelectedUnit();
-		if (Unit)
-		{
-			UnitInfo = FText::Format(LOCTEXT("UnitInfo", "{0} {1}   체력 {2}/{3}   공격력 {4}   방어력 {5}   속도 {6}"),
-				Unit->Number, Unit->GetCharacter().DisplayName, Unit->Health, Unit->MaxHealth, Unit->Attack, Unit->Defense, Unit->Speed);
-		}
-
 		if (!Unit)
 		{
 			Guide = LOCTEXT("GuideSelect", "숫자키 1~6 또는 좌측 하단 버튼: 명령할 유닛 선택");
@@ -608,7 +695,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 			Guide = LOCTEXT("GuideOrder", "Q: 이동   F: 기본공격");
 		}
 	}
-	UnitText->SetText(UnitInfo);
+	UpdateUnitInfo(Battle->Phase == ESamsaraBattlePhase::Input && Player->CanCommand() ? Player->GetSelectedUnit() : nullptr);
 	GuideText->SetText(Guide);
 
 	ResultText->SetText(
