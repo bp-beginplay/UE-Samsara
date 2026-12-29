@@ -151,11 +151,16 @@ void USamsaraBattleWidget::BuildActionButtons()
 			Entry.Button->Payload = static_cast<int32>(Item.Action);
 			Entry.Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleActionButtonClicked);
 			UVerticalBox* Texts = WidgetTree->ConstructWidget<UVerticalBox>();
-			UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Item.Name, 14, true, FLinearColor(0.05f, 0.05f, 0.07f));
+			UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Item.Name, 13, true, FLinearColor(0.05f, 0.05f, 0.07f));
 			UTextBlock* KeyText = SamsaraUI::MakeText(WidgetTree, Item.Key, 12, true, FLinearColor(0.35f, 0.22f, 0.02f));
 			Texts->AddChildToVerticalBox(NameText)->SetHorizontalAlignment(HAlign_Center);
 			Texts->AddChildToVerticalBox(KeyText)->SetHorizontalAlignment(HAlign_Center);
 			Entry.Button->SetContent(Texts);
+			// 정사각형 버튼에 "기본공격"이 다 들어가도록 기본 버튼의 좌우 여백을 없앤다
+			FButtonStyle Style = Entry.Button->GetStyle();
+			Style.SetNormalPadding(FMargin(0.f));
+			Style.SetPressedPadding(FMargin(0.f));
+			Entry.Button->SetStyle(Style);
 			if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Texts->Slot))
 			{
 				TextSlot->SetPadding(FMargin(2.f));
