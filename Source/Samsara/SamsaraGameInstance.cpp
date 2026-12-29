@@ -30,6 +30,10 @@ void USamsaraGameInstance::LoadShop()
 		const USamsaraDeckConfig* Config = GetDeckConfig();
 		Gold = Config ? Config->StartingGold : 0;
 	}
+
+	// (임시) 테스트용: 모든 캐릭터와 무기를 영구로 살 수 있도록 골드가 이보다 적으면 채워 준다
+	constexpr int32 TestGold = 1000000;
+	Gold = FMath::Max(Gold, TestGold);
 }
 
 void USamsaraGameInstance::SaveShop()
