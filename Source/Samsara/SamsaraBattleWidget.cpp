@@ -141,6 +141,31 @@ void USamsaraBattleWidget::BuildActionButtons()
 	for (const TArray<FRowItem>& Row : Rows)
 	{
 		UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+		if (&Row == &Rows[1])
+		{
+			// 기본공격 왼쪽: 패시브 스킬 칸. 버튼이 아니라 누를 수 없다. 패시브 내용은 기획 미정
+			UVerticalBox* Texts = WidgetTree->ConstructWidget<UVerticalBox>();
+			Texts->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, LOCTEXT("Passive", "패시브"), 13, true, FLinearColor(0.85f, 0.85f, 0.85f)))->SetHorizontalAlignment(HAlign_Center);
+			Texts->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, LOCTEXT("PassiveUndecided", "미정"), 12, false, FLinearColor(0.6f, 0.6f, 0.6f)))->SetHorizontalAlignment(HAlign_Center);
+			UBorder* Plate = WidgetTree->ConstructWidget<UBorder>();
+			Plate->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.12f, 0.12f, 0.14f, 1.f), 4.f, FLinearColor(0.45f, 0.45f, 0.5f, 1.f), 1.f));
+			Plate->SetHorizontalAlignment(HAlign_Center);
+			Plate->SetVerticalAlignment(VAlign_Center);
+			Plate->SetContent(Texts);
+			Plate->SetToolTipText(LOCTEXT("PassiveTip", "패시브 스킬 (미정)"));
+			USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>();
+			Box->SetWidthOverride(Square);
+			Box->SetHeightOverride(Square);
+			Box->SetContent(Plate);
+			UBorder* Frame = WidgetTree->ConstructWidget<UBorder>();
+			Frame->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.f));
+			Frame->SetPadding(FMargin(3.f));
+			Frame->SetContent(Box);
+			if (UHorizontalBoxSlot* PassiveSlot = Line->AddChildToHorizontalBox(Frame))
+			{
+				PassiveSlot->SetPadding(FMargin(2.f));
+			}
+		}
 		for (const FRowItem& Item : Row)
 		{
 			FSamsaraActionButton& Entry = ActionButtons.AddDefaulted_GetRef();
