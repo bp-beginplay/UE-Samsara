@@ -16,7 +16,7 @@ public class Samsara : ModuleRules
 		// 위젯 블루프린트를 만드는 에디터 전용 도구 (SamsaraWidgetBaker)
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "UMGEditor", "AssetRegistry" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "UMGEditor", "AssetRegistry", "AnimGraph", "BlueprintGraph", "AnimGraphRuntime" });
 		}
 
 		// Uncomment if you are using Slate UI

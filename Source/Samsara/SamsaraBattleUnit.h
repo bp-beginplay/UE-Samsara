@@ -16,6 +16,7 @@ class UParticleSystemComponent;
 class USkeletalMeshComponent;
 class USpringArmComponent;
 class USamsaraVisionComponent;
+enum class ESamsaraUnitPose : uint8;
 
 UCLASS()
 class SAMSARA_API ASamsaraBattleUnit : public AActor
@@ -126,7 +127,9 @@ private:
 	/** Character 로 모델을 입힌다 */
 	void ApplyCharacter();
 	void PlayDeath();
-	void PlayLoop(const TSoftObjectPtr<UAnimationAsset>& Animation);
+	/** 애니메이션 블루프린트(ABP_SamsaraCharacter)에 대기 / 이동 / 쓰러짐 자세를 알린다 */
+	void SetPose(ESamsaraUnitPose Pose);
+	class USamsaraUnitAnimInstance* GetAnim() const;
 
 	// --- 사운드와 이펙트. 이 화면에서 안 보이는 유닛의 것은 재생하지 않는다 ---
 	void PlayVoice(const TSoftObjectPtr<USoundBase>& Voice);

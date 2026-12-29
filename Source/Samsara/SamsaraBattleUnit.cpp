@@ -1,5 +1,6 @@
 #include "SamsaraBattleUnit.h"
 #include "SamsaraGameInstance.h"
+#include "SamsaraUnitAnimInstance.h"
 #include "SamsaraVision.h"
 #include "Animation/AnimationAsset.h"
 #include "Camera/CameraComponent.h"
@@ -119,7 +120,7 @@ void ASamsaraBattleUnit::OnRep_CharacterId()
 void ASamsaraBattleUnit::ApplyCharacter()
 {
 	Mesh->SetSkeletalMeshAsset(Character.Mesh.LoadSynchronous());
-	PlayLoop(Character.IdleAnimation);
+	USamsaraUnitAnimInstance::Apply(Mesh, Character);
 
 	const USamsaraBattleEffects& AllEffects = USamsaraBattleEffects::Get();
 	if (const FSamsaraCharacterEffects* Found = AllEffects.Characters.Find(CharacterId))
@@ -135,11 +136,16 @@ void ASamsaraBattleUnit::ApplyCharacter()
 		Effects.Muzzle.LoadSynchronous(), Effects.Projectile.LoadSynchronous(), Effects.Impact.LoadSynchronous() };
 }
 
-void ASamsaraBattleUnit::PlayLoop(const TSoftObjectPtr<UAnimationAsset>& Animation)
+USamsaraUnitAnimInstance* ASamsaraBattleUnit::GetAnim() const
 {
-	if (UAnimationAsset* Asset = Animation.LoadSynchronous())
+	return Cast<USamsaraUnitAnimInstance>(Mesh->GetAnimInstance());
+}
+
+void ASamsaraBattleUnit::SetPose(ESamsaraUnitPose Pose)
+{
+	if (USamsaraUnitAnimInstance* Anim = GetAnim())
 	{
-		Mesh->PlayAnimation(Asset, true);
+		Anim->SetPose(Pose);
 	}
 }
 
@@ -155,7 +161,7 @@ void ASamsaraBattleUnit::MulticastPlayIdle_Implementation()
 {
 	if (IsAlive())
 	{
-		PlayLoop(Character.IdleAnimation);
+		SetPose(ESamsaraUnitPose::Idle);
 	}
 }
 
@@ -172,11 +178,12 @@ void ASamsaraBattleUnit::MulticastPlayAttack_Implementation(FVector Location, fl
 	Path.Reset();
 	PathIndex = 0;
 	SetActorLocationAndRotation(Location, FRotator(0.f, Yaw, 0.f));
-	if (UAnimationAsset* Asset = Character.AttackAnimation.LoadSynchronous())
+	SetPose(ESamsaraUnitPose::Idle);
+	USamsaraUnitAnimInstance* Anim = GetAnim();
+	if (const float Length = Anim ? Anim->PlayAttack() : 0.f; Length > 0.f)
 	{
-		Mesh->PlayAnimation(Asset, false);
 		StopAttackEffects();
-		AttackLength = Asset->GetPlayLength();
+		AttackLength = Length;
 	}
 	AttackTime = 0.f;
 	bLaunched = false;
@@ -199,7 +206,7 @@ void ASamsaraBattleUnit::MulticastStartMove_Implementation(const TArray<FVector>
 	PathIndex = 0;
 	if (IsMoving())
 	{
-		PlayLoop(Character.MoveAnimation);
+		SetPose(ESamsaraUnitPose::Move);
 		PlayVoice(Effects.MoveVoice);
 	}
 }
@@ -254,7 +261,7 @@ void ASamsaraBattleUnit::Tick(float DeltaSeconds)
 
 	if (!IsMoving())
 	{
-		PlayLoop(Character.IdleAnimation);
+		SetPose(ESamsaraUnitPose::Idle);
 	}
 }
 
@@ -286,9 +293,9 @@ void ASamsaraBattleUnit::PlayDeath()
 	StopAttackEffects();
 	PlayVoice(Effects.DeathVoice);
 	Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (UAnimationAsset* Asset = Character.DeathAnimation.LoadSynchronous())
+	if (!Character.DeathAnimation.IsNull())
 	{
-		Mesh->PlayAnimation(Asset, false);
+		SetPose(ESamsaraUnitPose::Dead);
 	}
 	else
 	{

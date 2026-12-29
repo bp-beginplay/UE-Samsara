@@ -1,4 +1,5 @@
-﻿#include "SamsaraLobbyCharacter.h"
+#include "SamsaraLobbyCharacter.h"
+#include "SamsaraUnitAnimInstance.h"
 #include "Animation/AnimationAsset.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -25,8 +26,6 @@ void ASamsaraLobbyCharacter::ApplyCharacter(const FSamsaraCharacterDef& Characte
 #endif
 
 	Mesh->SetSkeletalMeshAsset(Character.Mesh.LoadSynchronous());
-	if (UAnimationAsset* Idle = Character.IdleAnimation.LoadSynchronous())
-	{
-		Mesh->PlayAnimation(Idle, true);
-	}
+	// 로비에서는 애니메이션 블루프린트의 대기 자세만 쓴다
+	USamsaraUnitAnimInstance::Apply(Mesh, Character);
 }
