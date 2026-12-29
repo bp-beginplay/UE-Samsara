@@ -97,6 +97,21 @@ void ASamsaraBattlePlayerController::PlayerTick(float DeltaSeconds)
 		OrderTurn = Battle->TurnNumber;
 		SelectedUnit = nullptr;
 		ClearOrder();
+		bAutoSelectPending = true;
+	}
+	if (bAutoSelectPending && CanCommand())
+	{
+		// 내 턴이 시작되면 살아 있는 유닛 중 번호가 가장 낮은 유닛을 고른다
+		bAutoSelectPending = false;
+		ASamsaraBattleUnit* First = nullptr;
+		for (ASamsaraBattleUnit* Unit : Battle->GetUnits())
+		{
+			if (Unit && Unit->Team == Battle->CurrentTeam && Unit->IsAlive() && (!First || Unit->Number < First->Number))
+			{
+				First = Unit;
+			}
+		}
+		SelectedUnit = First;
 	}
 	UpdateLoading(*Battle, DeltaSeconds);
 	UpdateVision(*Battle);

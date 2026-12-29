@@ -130,6 +130,9 @@ public:
 protected:
 	virtual void SetupInputComponent() override;
 
+	/** 턴이 바뀌었고 아직 첫 유닛을 자동으로 고르지 않았다 */
+	bool bAutoSelectPending = false;
+
 	/** 기본 카메라 (탑다운 뷰) */
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	FVector TopDownLocation = FVector(0.f, 1060.f, 2910.f);
