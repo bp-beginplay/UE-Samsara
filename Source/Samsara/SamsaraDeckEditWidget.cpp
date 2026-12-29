@@ -185,7 +185,12 @@ void USamsaraDeckEditWidget::BuildLayout()
 	}
 	SlotGrid = WidgetTree->ConstructWidget<UUniformGridPanel>();
 	SlotGrid->SetSlotPadding(FMargin(8.f));
-	SlotPanel->SetContent(SlotGrid);
+	// 창이 작아지면 칸 크기를 고정한 채 6칸 전체를 함께 줄인다 (칸 안의 아이콘이 튀어나오지 않게)
+	UScaleBox* FitSlots = WidgetTree->ConstructWidget<UScaleBox>();
+	FitSlots->SetStretch(EStretch::ScaleToFit);
+	FitSlots->SetStretchDirection(EStretchDirection::DownOnly);
+	FitSlots->SetContent(SlotGrid);
+	SlotPanel->SetContent(FitSlots);
 
 	// 안내 문구
 	HintText = SamsaraUI::MakeText(WidgetTree, LOCTEXT("Hint", "칸을 고른 뒤 오른쪽에서 캐릭터나 장비를 누르세요."), 16, false, MutedText);
