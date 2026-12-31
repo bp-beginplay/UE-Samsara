@@ -24,6 +24,9 @@ public:
 	/** 선택 상태 표시 (배경색) */
 	void SetHighlighted(bool bHighlighted);
 
+	/** 마우스로만 누르게 한다. 누른 뒤에도 키 입력이 게임으로 간다. 화면에 그려지기 전에 불러야 한다 */
+	void DisableKeyboardFocus() { InitIsFocusable(false); }
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 

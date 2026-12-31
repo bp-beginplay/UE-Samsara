@@ -198,9 +198,14 @@ void ASamsaraBattleGameMode::Finish(int32 Winner)
 void ASamsaraBattleGameMode::SubmitOrder(ASamsaraBattlePlayerController& Player, const FSamsaraTurnOrder& Order)
 {
 	ASamsaraBattleGameState& State = Battle();
-	if (!Player.CanCommand() || Order.TurnNumber != State.TurnNumber || (!Order.bHasMovePoint && !Order.bHasSkillPoint))
+	if (!Player.CanCommand() || Order.TurnNumber != State.TurnNumber)
 	{
 		return; // 상대 턴이거나 이미 지나간 턴의 명령
+	}
+	if (!Order.bHasMovePoint && !Order.bHasSkillPoint)
+	{
+		EndTurn(); // 아무 지점도 정하지 않고 실행하면 행동 없이 턴을 끝낸다
+		return;
 	}
 	ASamsaraBattleUnit* Unit = State.FindUnit(State.CurrentTeam, Order.UnitNumber);
 	if (!Unit || !Unit->IsAlive())

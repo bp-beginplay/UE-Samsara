@@ -98,6 +98,7 @@ void USamsaraBattleWidget::BindLayout()
 			Entry.Button = Button;
 			Entry.Frame = Frame;
 			Button->Payload = Index;
+			Button->DisableKeyboardFocus(); // 버튼을 누른 뒤 스페이스바가 그 버튼을 다시 누르지 않게
 			Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleActionButtonClicked);
 		}
 	}
@@ -589,7 +590,7 @@ void USamsaraBattleWidget::UpdateActionButtons(const ASamsaraBattleGameState& Ba
 			bActive = Targeting == ESamsaraTargeting::Move || Player.HasMovePoint();
 			break;
 		case ESamsaraActionButton::Execute:
-			bEnabled = bHasUnit && (Player.HasMovePoint() || Player.HasSkillPoint());
+			bEnabled = bCanCommand; // 정한 지점이 없으면 바로 턴을 끝낸다
 			break;
 		case ESamsaraActionButton::Cancel:
 			bEnabled = bHasUnit && (Targeting != ESamsaraTargeting::None || Player.HasMovePoint() || Player.HasSkillPoint());
@@ -653,6 +654,7 @@ void USamsaraBattleWidget::UpdateUnitButtons(const ASamsaraBattleGameState& Batt
 
 			Entry.Button = Cast<USamsaraButton>(SamsaraUI::MakeButton(WidgetTree, Unit->GetCharacter().DisplayName, 11, nullptr, USamsaraButton::StaticClass()));
 			Entry.Button->Payload = Unit->Number;
+			Entry.Button->DisableKeyboardFocus();
 			Entry.Button->OnClickedWithPayload.BindUObject(this, &USamsaraBattleWidget::HandleUnitButtonClicked);
 			Entry.Button->SetToolTipText(Unit->GetCharacter().DisplayName);
 			if (UTexture2D* Face = Unit->GetCharacter().Icon.LoadSynchronous())

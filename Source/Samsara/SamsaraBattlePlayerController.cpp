@@ -447,15 +447,10 @@ void ASamsaraBattlePlayerController::ExecuteTurn()
 	{
 		return;
 	}
-	if (!SelectedUnit || (!bHasMovePoint && !bHasSkillPoint))
-	{
-		ShowNotice(LOCTEXT("NothingToDo", "이동 지점이나 스킬 지점을 먼저 정하세요."));
-		return;
-	}
-
+	// 정한 지점이 없으면 빈 명령을 보내고, 서버는 행동 없이 턴을 끝낸다
 	FSamsaraTurnOrder Order;
 	Order.TurnNumber = OrderTurn;
-	Order.UnitNumber = SelectedUnit->Number;
+	Order.UnitNumber = SelectedUnit ? SelectedUnit->Number : 0;
 	Order.bHasMovePoint = bHasMovePoint;
 	Order.MovePoint = bHasMovePoint ? MovePath.Last() : FVector::ZeroVector;
 	Order.bHasSkillPoint = bHasSkillPoint;
