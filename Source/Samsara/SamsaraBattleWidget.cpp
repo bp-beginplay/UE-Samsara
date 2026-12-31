@@ -336,9 +336,9 @@ void USamsaraBattleWidget::BuildSynergy()
 	SynergyPanel->SetContent(Width);
 	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(SynergyPanel))
 	{
-		PanelSlot->SetAnchors(FAnchors(1.f, 0.5f));
-		PanelSlot->SetAlignment(FVector2D(1.f, 0.5f));
-		PanelSlot->SetPosition(FVector2D(-16.f, 0.f));
+		PanelSlot->SetAnchors(FAnchors(0.f, 0.5f));
+		PanelSlot->SetAlignment(FVector2D(0.f, 0.5f));
+		PanelSlot->SetPosition(FVector2D(16.f, 0.f));
 		PanelSlot->SetAutoSize(true);
 	}
 }
