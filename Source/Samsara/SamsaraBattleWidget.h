@@ -194,9 +194,6 @@ private:
 	TObjectPtr<const ASamsaraBattleUnit> UnitInfoShown;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> GuideText;
-
-	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> NoticeText;
 
 	UPROPERTY(Transient)

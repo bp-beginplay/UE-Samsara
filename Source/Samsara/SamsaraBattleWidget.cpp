@@ -58,7 +58,6 @@ void USamsaraBattleWidget::BindLayout()
 	Root = Find<UCanvasPanel>(TEXT("Root"));
 	TurnText = Find<UTextBlock>(TEXT("TurnText"));
 	NoticeText = Find<UTextBlock>(TEXT("NoticeText"));
-	GuideText = Find<UTextBlock>(TEXT("GuideText"));
 	ResultText = Find<UTextBlock>(TEXT("ResultText"));
 	LobbyButton = Find<UButton>(TEXT("LobbyButton"));
 	UnitButtonPanel = Find<UBorder>(TEXT("UnitButtonPanel"));
@@ -103,7 +102,7 @@ void USamsaraBattleWidget::BindLayout()
 	{
 		Cover->SetVisibility(ESlateVisibility::Visible); // 첫 프레임부터 상대 위치가 보이지 않게
 	}
-	bLayoutReady = Root && TurnText && NoticeText && GuideText && ResultText && LobbyButton && UnitButtonPanel && UnitButtonGrid
+	bLayoutReady = Root && TurnText && NoticeText && ResultText && LobbyButton && UnitButtonPanel && UnitButtonGrid
 		&& ActionButtonPanel && UnitInfoPanel && UnitInfoFace && UnitInfoName && UnitInfoHealthBar && UnitInfoHealthText
 		&& UnitInfoStats && UnitInfoWeapon && UnitInfoNoWeapon && Cover && CoverTitle && CoverText && Coin && CoinText;
 }
@@ -131,7 +130,6 @@ void USamsaraBattleWidget::BuildLayout()
 	// 미리보기 글자는 디자이너에서 보이라고 넣어 둔 것이다. 게임에서는 매 프레임 덮어쓴다
 	AddText(FVector2D(0.5f, 0.03f), 28, FLinearColor::White, TEXT("TurnText"))->SetText(LOCTEXT("TurnPreview", "내 턴   30초"));
 	AddText(FVector2D(0.5f, 0.12f), 22, FLinearColor(1.f, 0.85f, 0.4f), TEXT("NoticeText"));
-	AddText(FVector2D(0.5f, 0.97f), 16, FLinearColor(0.85f, 0.85f, 0.85f), TEXT("GuideText"))->SetText(LOCTEXT("GuidePreview", "스페이스바: 실행   우클릭: 취소"));
 	AddText(FVector2D(0.5f, 0.42f), 56, FLinearColor(1.f, 0.85f, 0.4f), TEXT("ResultText"));
 
 	LobbyButton = Named(SamsaraUI::MakeButton(WidgetTree, LOCTEXT("ToLobby", "로비로"), 24), TEXT("LobbyButton"));
@@ -268,7 +266,7 @@ void USamsaraBattleWidget::BuildUnitInfo()
 	{
 		PanelSlot->SetAnchors(FAnchors(0.5f, 1.f));
 		PanelSlot->SetAlignment(FVector2D(0.5f, 1.f));
-		PanelSlot->SetPosition(FVector2D(0.f, -60.f)); // 아래 안내 문구와 겹치지 않게
+		PanelSlot->SetPosition(FVector2D(0.f, -16.f)); // 좌우 하단 패널과 같은 높이
 		PanelSlot->SetAutoSize(true);
 	}
 }
@@ -782,31 +780,7 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 		: FText::Format(LOCTEXT("TurnExecute", "{0} 턴"), TurnName));
 	NoticeText->SetText(Player->GetNotice());
 
-	// 다음에 할 일을 안내한다
-	FText Guide;
-	if (Player->CanCommand())
-	{
-		const ASamsaraBattleUnit* Unit = Player->GetSelectedUnit();
-		if (!Unit)
-		{
-			Guide = LOCTEXT("GuideSelect", "숫자키 1~6 또는 좌측 하단 버튼: 명령할 유닛 선택");
-		}
-		else if (Player->GetTargeting() == ESamsaraTargeting::Move)
-		{
-			Guide = LOCTEXT("GuideMove", "좌클릭: 이동 지점 설정   우클릭: 취소");
-		}
-		else if (Player->GetTargeting() == ESamsaraTargeting::Skill)
-		{
-			Guide = LOCTEXT("GuideSkill", "좌클릭: 스킬 지점 설정   우클릭: 취소");
-		}
-		else if (Player->HasMovePoint() || Player->HasSkillPoint())
-		{
-			Guide = LOCTEXT("GuideExecute", "스페이스바: 실행   우클릭: 취소");
-		}
-		// 아무것도 고르지 않았을 때는 우측 하단 버튼에 키가 나와 있어 안내하지 않는다
-	}
 	UpdateUnitInfo(Battle->Phase == ESamsaraBattlePhase::Input && Player->CanCommand() ? Player->GetSelectedUnit() : nullptr);
-	GuideText->SetText(Guide);
 
 	ResultText->SetText(
 		!bFinished ? FText::GetEmpty()
