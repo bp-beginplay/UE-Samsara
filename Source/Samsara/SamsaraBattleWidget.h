@@ -70,6 +70,23 @@ struct FSamsaraActionButton
 	TObjectPtr<UBorder> Frame;
 };
 
+/** 한 팀의 시너지 창 */
+USTRUCT()
+struct FSamsaraSynergyView
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UBorder> Panel;
+
+	UPROPERTY()
+	TObjectPtr<UVerticalBox> List;
+
+	/** 창에 마지막으로 센 유닛들 */
+	UPROPERTY()
+	TArray<TObjectPtr<ASamsaraBattleUnit>> Units;
+};
+
 /** 유닛 머리 위 표시 */
 USTRUCT()
 struct FSamsaraUnitLabel
@@ -161,15 +178,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TurnText;
 
-	/** 좌측 중앙: 우리 팀의 특성별 인원 수와 시너지 단계 */
-	void BuildSynergy();
-	void RefreshSynergy(const TArray<ASamsaraBattleUnit*>& Mine);
+	/** 팀의 특성별 인원 수와 시너지 단계. 좌측 중앙은 우리 팀, 우측 중앙은 상대 팀 */
+	void BuildSynergy(const TCHAR* PanelName, const TCHAR* ListName, const FText& Title, bool bLeft);
+	/** 유닛이 복제되어 오거나 (혼자 조작할 때) 팀이 바뀌면 다시 채운다 */
+	void UpdateSynergy(FSamsaraSynergyView& View, const ASamsaraBattleGameState& Battle, int32 Team);
 
 	UPROPERTY(Transient)
-	TObjectPtr<UBorder> SynergyPanel;
+	FSamsaraSynergyView MySynergy;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UVerticalBox> SynergyList;
+	FSamsaraSynergyView EnemySynergy;
 
 	/** 중앙 하단: 조종 중인 유닛의 얼굴, 체력, 스탯 */
 	void BuildUnitInfo();

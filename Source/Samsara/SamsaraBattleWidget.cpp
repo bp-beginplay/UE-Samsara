@@ -63,8 +63,10 @@ void USamsaraBattleWidget::BindLayout()
 	UnitButtonPanel = Find<UBorder>(TEXT("UnitButtonPanel"));
 	UnitButtonGrid = Find<UUniformGridPanel>(TEXT("UnitButtonGrid"));
 	ActionButtonPanel = Find<UBorder>(TEXT("ActionButtonPanel"));
-	SynergyPanel = Find<UBorder>(TEXT("SynergyPanel"));
-	SynergyList = Find<UVerticalBox>(TEXT("SynergyList"));
+	MySynergy.Panel = Find<UBorder>(TEXT("SynergyPanel"));
+	MySynergy.List = Find<UVerticalBox>(TEXT("SynergyList"));
+	EnemySynergy.Panel = Find<UBorder>(TEXT("EnemySynergyPanel"));
+	EnemySynergy.List = Find<UVerticalBox>(TEXT("EnemySynergyList"));
 	UnitInfoPanel = Find<UBorder>(TEXT("UnitInfoPanel"));
 	UnitInfoFace = Find<UImage>(TEXT("UnitInfoFace"));
 	UnitInfoName = Find<UTextBlock>(TEXT("UnitInfoName"));
@@ -104,9 +106,12 @@ void USamsaraBattleWidget::BindLayout()
 	{
 		Cover->SetVisibility(ESlateVisibility::Visible); // 첫 프레임부터 상대 위치가 보이지 않게
 	}
-	if (SynergyPanel)
+	for (const FSamsaraSynergyView* View : { &MySynergy, &EnemySynergy })
 	{
-		SynergyPanel->SetVisibility(ESlateVisibility::Collapsed); // 유닛이 오면 채워서 보여 준다
+		if (View->Panel)
+		{
+			View->Panel->SetVisibility(ESlateVisibility::Collapsed); // 유닛이 오면 채워서 보여 준다
+		}
 	}
 	bLayoutReady = Root && TurnText && NoticeText && ResultText && LobbyButton && UnitButtonPanel && UnitButtonGrid
 		&& ActionButtonPanel && UnitInfoPanel && UnitInfoFace && UnitInfoName && UnitInfoHealthBar && UnitInfoHealthText
@@ -163,7 +168,9 @@ void USamsaraBattleWidget::BuildLayout()
 	}
 	BuildActionButtons();
 	BuildUnitInfo();
-	BuildSynergy();
+	// 좌우를 바꾸려면 마지막 값을 서로 바꾸거나 WBP_Battle에서 두 창을 옮긴다
+	BuildSynergy(TEXT("SynergyPanel"), TEXT("SynergyList"), LOCTEXT("MySynergyTitle", "우리 팀 시너지"), true);
+	BuildSynergy(TEXT("EnemySynergyPanel"), TEXT("EnemySynergyList"), LOCTEXT("EnemySynergyTitle", "상대 팀 시너지"), false);
 	BuildCover();
 }
 
@@ -320,42 +327,56 @@ void USamsaraBattleWidget::UpdateUnitInfo(const ASamsaraBattleUnit* Unit)
 	UnitInfoStats->SetText(FText::Format(LOCTEXT("UnitInfoStats", "공격력 {0}     방어력 {1}     속도 {2}"), Unit->Attack, Unit->Defense, Unit->Speed));
 }
 
-void USamsaraBattleWidget::BuildSynergy()
+void USamsaraBattleWidget::BuildSynergy(const TCHAR* PanelName, const TCHAR* ListName, const FText& Title, bool bLeft)
 {
 	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	Column->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, LOCTEXT("SynergyTitle", "시너지"), 14, true, FLinearColor(0.85f, 0.85f, 0.85f)))->SetHorizontalAlignment(HAlign_Left);
-	SynergyList = Make<UVerticalBox>(TEXT("SynergyList"));
-	Column->AddChildToVerticalBox(SynergyList);
+	Column->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, Title, 14, true, FLinearColor(0.85f, 0.85f, 0.85f)))->SetHorizontalAlignment(HAlign_Left);
+	Column->AddChildToVerticalBox(Make<UVerticalBox>(ListName));
 	USizeBox* Width = WidgetTree->ConstructWidget<USizeBox>();
 	Width->SetMinDesiredWidth(190.f);
 	Width->SetContent(Column);
 
-	SynergyPanel = Make<UBorder>(TEXT("SynergyPanel"));
-	SynergyPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
-	SynergyPanel->SetPadding(FMargin(10.f, 8.f));
-	SynergyPanel->SetContent(Width);
-	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(SynergyPanel))
+	UBorder* Panel = Make<UBorder>(PanelName);
+	Panel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	Panel->SetPadding(FMargin(10.f, 8.f));
+	Panel->SetContent(Width);
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel))
 	{
-		PanelSlot->SetAnchors(FAnchors(0.f, 0.5f));
-		PanelSlot->SetAlignment(FVector2D(0.f, 0.5f));
-		PanelSlot->SetPosition(FVector2D(16.f, 0.f));
+		const float Side = bLeft ? 0.f : 1.f;
+		PanelSlot->SetAnchors(FAnchors(Side, 0.5f));
+		PanelSlot->SetAlignment(FVector2D(Side, 0.5f));
+		PanelSlot->SetPosition(FVector2D(bLeft ? 16.f : -16.f, 0.f));
 		PanelSlot->SetAutoSize(true);
 	}
 }
 
-void USamsaraBattleWidget::RefreshSynergy(const TArray<ASamsaraBattleUnit*>& Mine)
+void USamsaraBattleWidget::UpdateSynergy(FSamsaraSynergyView& View, const ASamsaraBattleGameState& Battle, int32 Team)
 {
 	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
 	const USamsaraDeckConfig* Config = GI ? GI->GetDeckConfig() : nullptr;
-	if (!SynergyPanel || !SynergyList || !Config)
+	if (!View.Panel || !View.List || !Config)
 	{
 		return;
 	}
+	TArray<TObjectPtr<ASamsaraBattleUnit>> Units;
+	for (ASamsaraBattleUnit* Unit : Battle.GetUnits())
+	{
+		if (Unit->Team == Team && !Unit->GetCharacter().Id.IsNone())
+		{
+			Units.Add(Unit);
+		}
+	}
+	Units.Sort([](const ASamsaraBattleUnit& A, const ASamsaraBattleUnit& B) { return A.Number < B.Number; });
+	if (View.Units == Units)
+	{
+		return;
+	}
+	View.Units = Units;
 
 	// 덱 편성 화면과 같은 기준으로 센다. 쓰러진 유닛도 편성에 있으므로 그대로 센다
 	struct FTraitCount { const FSamsaraCharacterDef* Character; int32 Count; };
 	TArray<FTraitCount> Traits;
-	for (const ASamsaraBattleUnit* Unit : Mine)
+	for (const ASamsaraBattleUnit* Unit : Units)
 	{
 		const FSamsaraCharacterDef& Character = Unit->GetCharacter();
 		if (Character.Trait.IsEmpty())
@@ -375,7 +396,7 @@ void USamsaraBattleWidget::RefreshSynergy(const TArray<ASamsaraBattleUnit*>& Min
 	// 인원이 많은(단계가 높은) 특성부터, 같으면 편성 순서대로
 	Traits.StableSort([](const FTraitCount& A, const FTraitCount& B) { return A.Count > B.Count; });
 
-	SynergyList->ClearChildren();
+	View.List->ClearChildren();
 	const FLinearColor Dimmed(0.5f, 0.5f, 0.53f);
 	for (const FTraitCount& Trait : Traits)
 	{
@@ -433,10 +454,10 @@ void USamsaraBattleWidget::RefreshSynergy(const TArray<ASamsaraBattleUnit*>& Min
 		Texts->AddChildToVerticalBox(Steps)->SetHorizontalAlignment(HAlign_Left);
 		Row->AddChildToHorizontalBox(Texts)->SetVerticalAlignment(VAlign_Center);
 
-		SynergyList->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
+		View.List->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
 	}
 	// 맵 클릭을 막지 않는다
-	SynergyPanel->SetVisibility(Traits.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	View.Panel->SetVisibility(Traits.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 void USamsaraBattleWidget::BuildActionButtons()
@@ -621,7 +642,6 @@ void USamsaraBattleWidget::UpdateUnitButtons(const ASamsaraBattleGameState& Batt
 	}
 	if (!bSame)
 	{
-		RefreshSynergy(Mine);
 		UnitButtonGrid->ClearChildren();
 		UnitButtons.Reset();
 		constexpr int32 Columns = 3;
@@ -892,6 +912,12 @@ void USamsaraBattleWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
 	BuildUnitLabels(*Battle);
 	UpdateUnitButtons(*Battle, *Player);
 	UpdateActionButtons(*Battle, *Player);
+	const int32 MyTeam = GetWorld()->GetNetMode() == NM_Standalone ? Battle->CurrentTeam : Player->Team;
+	if (MyTeam != INDEX_NONE)
+	{
+		UpdateSynergy(MySynergy, *Battle, MyTeam);
+		UpdateSynergy(EnemySynergy, *Battle, 1 - MyTeam);
+	}
 
 	const ESamsaraBattlePhase Phase = Battle->Phase;
 	const bool bFinished = Phase == ESamsaraBattlePhase::Finished;
