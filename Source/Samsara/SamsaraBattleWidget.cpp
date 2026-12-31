@@ -63,6 +63,8 @@ void USamsaraBattleWidget::BindLayout()
 	UnitButtonPanel = Find<UBorder>(TEXT("UnitButtonPanel"));
 	UnitButtonGrid = Find<UUniformGridPanel>(TEXT("UnitButtonGrid"));
 	ActionButtonPanel = Find<UBorder>(TEXT("ActionButtonPanel"));
+	SynergyPanel = Find<UBorder>(TEXT("SynergyPanel"));
+	SynergyList = Find<UVerticalBox>(TEXT("SynergyList"));
 	UnitInfoPanel = Find<UBorder>(TEXT("UnitInfoPanel"));
 	UnitInfoFace = Find<UImage>(TEXT("UnitInfoFace"));
 	UnitInfoName = Find<UTextBlock>(TEXT("UnitInfoName"));
@@ -101,6 +103,10 @@ void USamsaraBattleWidget::BindLayout()
 	if (Cover)
 	{
 		Cover->SetVisibility(ESlateVisibility::Visible); // 첫 프레임부터 상대 위치가 보이지 않게
+	}
+	if (SynergyPanel)
+	{
+		SynergyPanel->SetVisibility(ESlateVisibility::Collapsed); // 유닛이 오면 채워서 보여 준다
 	}
 	bLayoutReady = Root && TurnText && NoticeText && ResultText && LobbyButton && UnitButtonPanel && UnitButtonGrid
 		&& ActionButtonPanel && UnitInfoPanel && UnitInfoFace && UnitInfoName && UnitInfoHealthBar && UnitInfoHealthText
@@ -157,6 +163,7 @@ void USamsaraBattleWidget::BuildLayout()
 	}
 	BuildActionButtons();
 	BuildUnitInfo();
+	BuildSynergy();
 	BuildCover();
 }
 
@@ -311,6 +318,125 @@ void USamsaraBattleWidget::UpdateUnitInfo(const ASamsaraBattleUnit* Unit)
 	UnitInfoHealthBar->SetPercent(static_cast<float>(Unit->Health) / FMath::Max(1, Unit->MaxHealth));
 	UnitInfoHealthText->SetText(FText::Format(LOCTEXT("UnitInfoHealth", "체력 {0} / {1}"), Unit->Health, Unit->MaxHealth));
 	UnitInfoStats->SetText(FText::Format(LOCTEXT("UnitInfoStats", "공격력 {0}     방어력 {1}     속도 {2}"), Unit->Attack, Unit->Defense, Unit->Speed));
+}
+
+void USamsaraBattleWidget::BuildSynergy()
+{
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	Column->AddChildToVerticalBox(SamsaraUI::MakeText(WidgetTree, LOCTEXT("SynergyTitle", "시너지"), 14, true, FLinearColor(0.85f, 0.85f, 0.85f)))->SetHorizontalAlignment(HAlign_Left);
+	SynergyList = Make<UVerticalBox>(TEXT("SynergyList"));
+	Column->AddChildToVerticalBox(SynergyList);
+	USizeBox* Width = WidgetTree->ConstructWidget<USizeBox>();
+	Width->SetMinDesiredWidth(190.f);
+	Width->SetContent(Column);
+
+	SynergyPanel = Make<UBorder>(TEXT("SynergyPanel"));
+	SynergyPanel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	SynergyPanel->SetPadding(FMargin(10.f, 8.f));
+	SynergyPanel->SetContent(Width);
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(SynergyPanel))
+	{
+		PanelSlot->SetAnchors(FAnchors(1.f, 0.5f));
+		PanelSlot->SetAlignment(FVector2D(1.f, 0.5f));
+		PanelSlot->SetPosition(FVector2D(-16.f, 0.f));
+		PanelSlot->SetAutoSize(true);
+	}
+}
+
+void USamsaraBattleWidget::RefreshSynergy(const TArray<ASamsaraBattleUnit*>& Mine)
+{
+	const USamsaraGameInstance* GI = GetGameInstance<USamsaraGameInstance>();
+	const USamsaraDeckConfig* Config = GI ? GI->GetDeckConfig() : nullptr;
+	if (!SynergyPanel || !SynergyList || !Config)
+	{
+		return;
+	}
+
+	// 덱 편성 화면과 같은 기준으로 센다. 쓰러진 유닛도 편성에 있으므로 그대로 센다
+	struct FTraitCount { const FSamsaraCharacterDef* Character; int32 Count; };
+	TArray<FTraitCount> Traits;
+	for (const ASamsaraBattleUnit* Unit : Mine)
+	{
+		const FSamsaraCharacterDef& Character = Unit->GetCharacter();
+		if (Character.Trait.IsEmpty())
+		{
+			continue;
+		}
+		FTraitCount* Found = Traits.FindByPredicate([&Character](const FTraitCount& Item) { return Item.Character->Trait.ToString() == Character.Trait.ToString(); });
+		if (Found)
+		{
+			++Found->Count;
+		}
+		else
+		{
+			Traits.Add({ &Character, 1 });
+		}
+	}
+	// 인원이 많은(단계가 높은) 특성부터, 같으면 편성 순서대로
+	Traits.StableSort([](const FTraitCount& A, const FTraitCount& B) { return A.Count > B.Count; });
+
+	SynergyList->ClearChildren();
+	const FLinearColor Dimmed(0.5f, 0.5f, 0.53f);
+	for (const FTraitCount& Trait : Traits)
+	{
+		const ESamsaraSynergyTier Tier = Config->GetTier(Trait.Count);
+		const bool bActive = Tier != ESamsaraSynergyTier::None;
+		const FLinearColor Color = SamsaraUI::TierColor(Tier);
+
+		// [단계 색 테두리의 아이콘] [인원 수] [특성 이름 / 단계별 필요 인원]
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+		USizeBox* IconBox = WidgetTree->ConstructWidget<USizeBox>();
+		IconBox->SetWidthOverride(36.f);
+		IconBox->SetHeightOverride(36.f);
+		if (UTexture2D* Texture = Trait.Character->TraitIcon.LoadSynchronous())
+		{
+			UImage* Icon = WidgetTree->ConstructWidget<UImage>();
+			Icon->SetBrushFromTexture(Texture);
+			Icon->SetOpacity(bActive ? 1.f : 0.45f);
+			IconBox->SetContent(Icon);
+		}
+		UBorder* IconBack = WidgetTree->ConstructWidget<UBorder>();
+		IconBack->SetBrushColor(FLinearColor(0.05f, 0.05f, 0.07f));
+		IconBack->SetPadding(FMargin(0.f));
+		IconBack->SetContent(IconBox);
+		UBorder* IconFrame = WidgetTree->ConstructWidget<UBorder>();
+		IconFrame->SetBrushColor(Color);
+		IconFrame->SetPadding(FMargin(3.f));
+		IconFrame->SetContent(IconBack);
+		Row->AddChildToHorizontalBox(IconFrame)->SetVerticalAlignment(VAlign_Center);
+
+		UTextBlock* CountText = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Trait.Count), 20, true, bActive ? FLinearColor::White : Dimmed);
+		AddShadow(CountText);
+		USizeBox* CountBox = WidgetTree->ConstructWidget<USizeBox>();
+		CountBox->SetWidthOverride(32.f);
+		CountBox->SetContent(CountText);
+		Row->AddChildToHorizontalBox(CountBox)->SetVerticalAlignment(VAlign_Center);
+
+		UVerticalBox* Texts = WidgetTree->ConstructWidget<UVerticalBox>();
+		UTextBlock* NameText = SamsaraUI::MakeText(WidgetTree, Trait.Character->Trait, 15, bActive, bActive ? FLinearColor::White : Dimmed);
+		AddShadow(NameText);
+		Texts->AddChildToVerticalBox(NameText)->SetHorizontalAlignment(HAlign_Left);
+		// 지금 단계의 필요 인원만 단계 색으로 밝힌다: 2 > 4 > 6
+		UHorizontalBox* Steps = WidgetTree->ConstructWidget<UHorizontalBox>();
+		const int32 Needed[] = { Config->BronzeCount, Config->SilverCount, Config->GoldCount };
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Needed); ++Index)
+		{
+			if (Index > 0)
+			{
+				Steps->AddChildToHorizontalBox(SamsaraUI::MakeText(WidgetTree, INVTEXT(" > "), 12, false, Dimmed));
+			}
+			const bool bCurrent = static_cast<int32>(Tier) == Index + 1;
+			UTextBlock* StepText = SamsaraUI::MakeText(WidgetTree, FText::AsNumber(Needed[Index]), 12, bCurrent, bCurrent ? Color : Dimmed);
+			AddShadow(StepText);
+			Steps->AddChildToHorizontalBox(StepText);
+		}
+		Texts->AddChildToVerticalBox(Steps)->SetHorizontalAlignment(HAlign_Left);
+		Row->AddChildToHorizontalBox(Texts)->SetVerticalAlignment(VAlign_Center);
+
+		SynergyList->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
+	}
+	// 맵 클릭을 막지 않는다
+	SynergyPanel->SetVisibility(Traits.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 void USamsaraBattleWidget::BuildActionButtons()
@@ -495,6 +621,7 @@ void USamsaraBattleWidget::UpdateUnitButtons(const ASamsaraBattleGameState& Batt
 	}
 	if (!bSame)
 	{
+		RefreshSynergy(Mine);
 		UnitButtonGrid->ClearChildren();
 		UnitButtons.Reset();
 		constexpr int32 Columns = 3;

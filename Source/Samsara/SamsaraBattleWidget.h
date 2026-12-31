@@ -161,6 +161,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> TurnText;
 
+	/** 우측 중앙: 우리 팀의 특성별 인원 수와 시너지 단계 */
+	void BuildSynergy();
+	void RefreshSynergy(const TArray<ASamsaraBattleUnit*>& Mine);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> SynergyPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> SynergyList;
+
 	/** 중앙 하단: 조종 중인 유닛의 얼굴, 체력, 스탯 */
 	void BuildUnitInfo();
 	void UpdateUnitInfo(const ASamsaraBattleUnit* Unit);

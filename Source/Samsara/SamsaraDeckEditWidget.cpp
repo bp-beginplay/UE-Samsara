@@ -33,17 +33,6 @@ namespace
 	const FLinearColor PanelColor(0.06f, 0.06f, 0.08f, 0.92f);
 	const FLinearColor MutedText(0.65f, 0.65f, 0.7f);
 
-	FLinearColor TierColor(ESamsaraSynergyTier Tier)
-	{
-		switch (Tier)
-		{
-		case ESamsaraSynergyTier::Gold:   return FLinearColor(1.0f, 0.78f, 0.2f);
-		case ESamsaraSynergyTier::Silver: return FLinearColor(0.8f, 0.82f, 0.88f);
-		case ESamsaraSynergyTier::Bronze: return FLinearColor(0.8f, 0.5f, 0.25f);
-		default:                          return FLinearColor(0.3f, 0.3f, 0.33f);
-		}
-	}
-
 	FText TierName(ESamsaraSynergyTier Tier)
 	{
 		switch (Tier)
@@ -859,7 +848,7 @@ void USamsaraDeckEditWidget::RefreshSynergy()
 		}
 
 		UBorder* Badge = WidgetTree->ConstructWidget<UBorder>();
-		Badge->SetBrushColor(TierColor(Tier));
+		Badge->SetBrushColor(SamsaraUI::TierColor(Tier));
 		Badge->SetPadding(FMargin(14.f, 6.f));
 		const bool bActive = Tier != ESamsaraSynergyTier::None;
 		Badge->SetContent(SamsaraUI::MakeText(WidgetTree, Label, 16, bActive,
